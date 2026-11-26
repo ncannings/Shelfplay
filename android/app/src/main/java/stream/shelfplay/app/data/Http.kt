@@ -1,0 +1,70 @@
+package stream.shelfplay.app.data
+
+import android.net.Uri
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import stream.shelfplay.app.BuildConfig
+import java.net.HttpURLConnection
+import java.net.URL
+
+val json = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    encodeDefaults = true
+    coerceInputValues = true
+}
+
+/** Decodes a JSON array of albums, skipping malformed entries rather than losing the whole list. */
+fun decodeAlbums(text: String): List<AlbumResult> =
+    runCatching { json.parseToJsonElement(text) as kotlinx.serialization.json.JsonArray }.getOrNull()
+        ?.mapNotNull { runCatching { json.decodeFromJsonElement(AlbumResult.serializer(), it) }.getOrNull() }
+        ?: emptyList()
+
+object Http {
+    val userAgent = "ShelfPlay-Android/${BuildConfig.VERSION_NAME} (https://github.com/ncannings/Shelfplay)"
+
+    fun url(base: String, query: Map<String, String> = emptyMap()): String {
+        val b = Uri.parse(base).buildUpon()
+        query.forEach { (k, v) -> b.appendQueryParameter(k, v) }
+        return b.build().toString()
+    }
+
+    /** GET returning the body on HTTP 200, else null. Never throws. */
+    suspend fun get(url: String, timeoutMs: Int = 8000, headers: Map<String, String> = emptyMap()): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
+                c.setRequestProperty("User-Agent", userAgent)
+                c.setRequestProperty("Accept", "application/json")
+                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                val code = c.responseCode
+                if (code != 200) { Log.w("ShelfPlay", "HTTP $code from ${c.url.host}${c.url.path}"); c.disconnect(); return@withContext null }
+                c.inputStream.bufferedReader().use { it.readText() }.also { c.disconnect() }
+            } catch (e: Exception) {
+                Log.w("ShelfPlay", "Request failed ${runCatching { URL(url).host }.getOrNull()}: ${e.message}")
+                null
+            }
+        }
+
+    /** POST a JSON body. Returns (status, body); status 0 on network failure. */
+    suspend fun postJson(url: String, body: String, timeoutMs: Int = 10000): Pair<Int, String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true
+                c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
+                c.setRequestProperty("User-Agent", userAgent)
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(body.toByteArray()) }
+                val code = c.responseCode
+                val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                c.disconnect()
+                code to text
+            } catch (e: Exception) {
+                0 to (e.message ?: "Network error")
+            }
+        }
+}

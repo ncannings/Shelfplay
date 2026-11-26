@@ -40,3 +40,14 @@ xcuserdata/
 
 # App Store screenshots (contain third-party album artwork)
 ios/AppStoreScreenshots/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+android/local.properties
+android/secrets.properties
+*.jks
+*.keystore
+*.p12

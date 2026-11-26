@@ -1,0 +1,164 @@
+package stream.shelfplay.app.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.text.Normalizer
+import java.time.Instant
+
+@Serializable
+enum class ScanSource { barcode, cover, search }
+
+/** Streaming services the app can hand an album to. */
+enum class MusicService(val displayName: String) {
+    AppleMusic("Apple Music"), Spotify("Spotify"), YouTubeMusic("YouTube Music")
+}
+
+/** One track from the physical release (MusicBrainz), matched against streaming catalogues. */
+@Serializable
+data class MatchedTrack(
+    val title: String = "",
+    val artist: String = "",
+    val disc: Int? = null,
+    val position: Int? = null,
+    @SerialName("spotifyUri") val spotifyURI: String? = null,
+    val spotifyName: String? = null,
+    @SerialName("appleMusicId") val appleMusicID: String? = null,
+    val found: Boolean = false,
+)
+
+/**
+ * An identified album. JSON field names match the web app's and iOS app's library format,
+ * so a family shelf is shared across the PWA, iPhone and Android.
+ */
+@Serializable
+data class AlbumResult(
+    val name: String = "",
+    val artist: String = "",
+    val year: String = "",
+    @SerialName("uri") val spotifyURI: String? = null,
+    @SerialName("appleMusicId") val appleMusicID: String? = null,
+    @SerialName("appleMusicUrl") val appleMusicURL: String? = null,
+    val image: String? = null,
+    val imageLarge: String? = null,
+    val totalTracks: Int? = null,
+    val barcode: String? = null,
+    val mbid: String? = null,
+    val mbTitle: String? = null,
+    val mbTrackCount: Int? = null,
+    val matchedTracks: List<MatchedTrack>? = null,
+    @SerialName("trackUris") val trackURIs: List<String>? = null,
+    @SerialName("playlistId") val playlistID: String? = null,
+    @SerialName("playlistUri") val playlistURI: String? = null,
+    @SerialName("playlistUrl") val playlistURL: String? = null,
+    val source: ScanSource = ScanSource.barcode,
+    val scannedAt: String = Instant.now().toString(),
+) {
+    val libraryKey: String
+        get() = spotifyURI
+            ?: appleMusicID?.let { "applemusic:album:$it" }
+            ?: "local:$artist:$name".lowercase()
+
+    val scannedAtMillis: Long
+        get() = runCatching { Instant.parse(scannedAt).toEpochMilli() }.getOrDefault(0L)
+
+    /** Physical release differs from the streaming match (compilations, regional editions). */
+    val mismatchDescription: String?
+        get() {
+            val parts = mutableListOf<String>()
+            if (mbTitle != null && TextNormalizer.normalize(mbTitle) != TextNormalizer.normalize(name)) {
+                parts += "Your disc: “$mbTitle” — streaming match: “$name”"
+            }
+            val mb = mbTrackCount; val total = totalTracks
+            if (mb != null && total != null && mb > 0 && total > 0 && kotlin.math.abs(mb - total) > 1) {
+                parts += "Track count: $mb on your disc vs $total streaming"
+            }
+            return parts.takeIf { it.isNotEmpty() }?.joinToString(". ")
+        }
+
+    fun isSameRecord(r: AlbumResult): Boolean {
+        if (libraryKey == r.libraryKey) return true
+        if (barcode != null && barcode == r.barcode) return true
+        if (appleMusicID != null && appleMusicID == r.appleMusicID) return true
+        return TextNormalizer.albumKey(artist, name) == TextNormalizer.albumKey(r.artist, r.name)
+    }
+
+    /** Fill gaps in this result from another describing the same album. */
+    fun merge(o: AlbumResult) = copy(
+        spotifyURI = spotifyURI ?: o.spotifyURI,
+        appleMusicID = appleMusicID ?: o.appleMusicID,
+        appleMusicURL = appleMusicURL ?: o.appleMusicURL,
+        image = image ?: o.image,
+        imageLarge = imageLarge ?: o.imageLarge,
+        totalTracks = totalTracks ?: o.totalTracks,
+        year = year.ifEmpty { o.year },
+        barcode = barcode ?: o.barcode,
+        mbid = mbid ?: o.mbid,
+        mbTitle = mbTitle ?: o.mbTitle,
+        mbTrackCount = mbTrackCount ?: o.mbTrackCount,
+        matchedTracks = matchedTracks ?: o.matchedTracks,
+        trackURIs = trackURIs ?: o.trackURIs,
+    )
+}
+
+/** A MusicBrainz release, used when a barcode maps to several editions. */
+data class MBRelease(
+    val mbid: String,
+    val title: String,
+    val artist: String,
+    val year: String,
+    val country: String,
+    val label: String,
+    val trackCount: Int,
+    val format: String,
+)
+
+data class TrackRow(val number: Int, val title: String, val durationMs: Int?) {
+    val duration: String
+        get() = durationMs?.let { val s = it / 1000; "%d:%02d".format(s / 60, s % 60) } ?: ""
+}
+
+object TextNormalizer {
+    private val stop = setOf("the", "a", "an", "of", "and")
+
+    private fun fold(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "").lowercase()
+
+    /** Lowercased, accent-free, punctuation-free, with edition noise removed. */
+    fun normalize(s: String): String {
+        var t = fold(s)
+        t = t.replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
+        t = t.replace(Regex("\\s-\\s.*(remaster|edition|deluxe|version|single|ep).*$"), " ")
+        t = t.replace("&", " and ")
+        t = t.replace(Regex("[^a-z0-9 ]"), " ")
+        return t.split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+    fun tokens(s: String): List<String> =
+        normalize(s).split(' ').filter { (it.length >= 2 || it.all(Char::isDigit)) && it.isNotEmpty() && it !in stop }
+
+    fun albumKey(artist: String, title: String) = normalize(artist) + "|" + normalize(title)
+
+    /** Token-overlap similarity in 0..1. */
+    fun similarity(a: String, b: String): Double {
+        val ta = tokens(a).toSet(); val tb = tokens(b).toSet()
+        if (ta.isEmpty() || tb.isEmpty()) return 0.0
+        return ta.intersect(tb).size.toDouble() / maxOf(ta.size, tb.size)
+    }
+
+    /** Credited names split into individual artists: "A & B, C feat. D" → [A, B, C, D]. */
+    fun artistSegments(s: String): List<String> =
+        s.replace(Regex("(?i)\\s*(,|&|\\band\\b|\\bfeat\\.?|\\bwith\\b|\\bx\\b)\\s*"), "|")
+            .split('|').map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun isVariousArtists(s: String) = normalize(s).contains("various artists")
+
+    /**
+     * Search text for services that can only be searched (not looked up by ID): the artist is added
+     * only when it's a single credited name, because long soundtrack credits drown the title.
+     */
+    fun searchQuery(album: AlbumResult): String {
+        val title = album.name.replace(Regex("[()\\[\\]]"), " ")
+        val single = artistSegments(album.artist).size == 1 && !isVariousArtists(album.artist)
+        return (if (single) "${album.artist} $title" else title).split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+    }
+}

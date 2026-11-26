@@ -122,6 +122,14 @@ struct AlbumDetailView: View {
             }
             .buttonStyle(.bordered)
             .font(.subheadline.weight(.medium))
+
+            Button { model.openInYouTubeMusic(album) } label: {
+                Label("YouTube Music", systemImage: "arrow.up.forward.app")
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+            .font(.subheadline.weight(.medium))
         }
     }
 

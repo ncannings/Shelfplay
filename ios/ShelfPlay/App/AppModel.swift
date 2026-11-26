@@ -320,6 +320,18 @@ final class AppModel {
         await UIApplication.shared.open(target)
     }
 
+    /// YouTube Music has no public catalogue API, so this is a search by artist and title.
+    /// music.youtube.com is a universal link: it opens the YouTube Music app when installed.
+    func openInYouTubeMusic(_ album: AlbumResult) {
+        let segments = TextNormalizer.artistSegments(album.artist)
+        let title = album.name.replacingOccurrences(of: #"[\(\)\[\]]"#, with: " ", options: .regularExpression)
+        let query = (segments.count == 1 && !TextNormalizer.isVariousArtists(album.artist) ? "\(album.artist) \(title)" : title)
+            .split(separator: " ").joined(separator: " ")
+        var c = URLComponents(string: "https://music.youtube.com/search")!
+        c.queryItems = [URLQueryItem(name: "q", value: query)]
+        if let url = c.url { UIApplication.shared.open(url) }
+    }
+
     func refreshSpotifyDevices() async {
         spotifyDevices = await spotify.devices()
         if settings.spotifyDeviceID.isEmpty, let first = spotifyDevices.first {

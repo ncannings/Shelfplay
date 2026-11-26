@@ -339,6 +339,14 @@
     box-shadow: 0 4px 16px var(--green-glow);
   }
   .play-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+  .yt-btn {
+    width: 100%; margin-top: 8px; padding: 11px;
+    background: var(--surface-2); color: var(--text-2);
+    border: none; border-radius: 12px;
+    font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .yt-btn:active { transform: scale(0.97); }
 
   .spinner {
     width: 16px; height: 16px;
@@ -920,6 +928,7 @@ if (GA_ID) {
         <span id="playBtnText">Open in Spotify</span>
         <div class="spinner" id="playSpinner"></div>
       </button>
+      <button class="yt-btn" onclick="openInYouTubeMusic(currentResult)">&#8599; Open in YouTube Music</button>
       <div id="mismatchNotice" style="display:none">
         <div style="font-size:11px;color:var(--text-3);text-align:center;margin:8px 0 6px;line-height:1.4" id="mismatchText"></div>
         <button class="play-btn" style="background:var(--surface-2);color:var(--amber-light);box-shadow:none" id="buildPlaylistBtn" onclick="buildPlaylist()">
@@ -1141,6 +1150,7 @@ if (GA_ID) {
       <span id="detailPlayBtnText">Play Album</span>
       <div class="spinner" id="detailPlaySpinner"></div>
     </button>
+    <button class="yt-btn" onclick="openInYouTubeMusic(detailAlbum)">&#8599; Open in YouTube Music</button>
     <button class="play-btn" id="detailDeleteBtn" onclick="deleteFromLibrary()" style="background:transparent;color:var(--red);box-shadow:none;margin-top:8px;font-size:12px;padding:10px">
       Remove from Library
     </button>
@@ -1283,7 +1293,8 @@ async function handleOAuthCallback() {
 
     console.log('Spotify granted scopes:', data.scope);
     setStatus('active', 'Spotify connected!');
-    showToast('Spotify connected!');
+    const hasDeviceScope = (data.scope || '').includes('user-read-playback-state');
+    showToast(hasDeviceScope ? 'Spotify connected!' : 'Connected but missing device scope — reconnect');
   } catch (e) {
     setStatus('error', 'Auth failed: ' + e.message);
     showToast('Spotify auth failed — try again');
@@ -1404,12 +1415,22 @@ async function fetchSpotifyDevices() {
       headers: { 'Authorization': `Bearer ${config.spotifyToken}` }
     });
     const data = await r.json();
+
+    // Debug: show full response if error
+    if (data.error) {
+      const msg = `Spotify ${data.error.status}: ${data.error.message}`;
+      document.getElementById('deviceList').innerHTML =
+        `<div class="settings-info" style="color:var(--red)">${escHtml(msg)}<br><br>Scopes granted: ${escHtml(config.spotifyScopes || 'unknown')}<br>Token expires: ${config.spotifyTokenExpiry ? new Date(config.spotifyTokenExpiry).toLocaleTimeString() : 'unknown'}</div>`;
+      showToast(msg);
+      return;
+    }
+
     const devices = data.devices || [];
 
     if (devices.length === 0) {
       document.getElementById('deviceList').innerHTML =
-        '<div class="settings-info">No active devices found. Make sure Spotify is playing on at least one device.</div>';
-      showToast('No active Spotify devices');
+        `<div class="settings-info">No active devices found.<br><br>Open the Spotify app on your phone and play something briefly — this wakes up your devices so ShelfPlay can see them. Then tap Fetch Devices again.</div>`;
+      showToast('Open Spotify app first, then fetch again');
     } else {
       // Auto-update any saved devices whose IDs have changed
       devices.forEach(liveDev => {
@@ -2621,6 +2642,19 @@ async function spotifyPlay(deviceId, playBody) {
 }
 
 // ─── Playback ─────────────────────────────────────────────────────────────────
+// YouTube Music has no public catalogue API, so search by artist + title.
+// music.youtube.com is a universal/app link: opens the app when installed.
+function openInYouTubeMusic(album) {
+  if (!album) return;
+  const q = ((album.artist || '') + ' ' + (album.name || '')).replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!q) { showToast('Nothing to search for'); return; }
+  const a = document.createElement('a');
+  a.href = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
+  a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  showToast('Opening in YouTube Music...');
+}
+
 async function playOnDevice() {
   if (!currentResult) return;
 
