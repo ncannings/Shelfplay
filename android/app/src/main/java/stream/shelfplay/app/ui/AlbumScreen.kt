@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +63,10 @@ import stream.shelfplay.app.data.TrackRow
 /** Scan result and shelf detail page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlbumScreen(vm: AppViewModel, initial: AlbumResult, fromShelf: Boolean, onBack: () -> Unit) {
+fun AlbumScreen(
+    vm: AppViewModel, initial: AlbumResult, fromShelf: Boolean, onBack: () -> Unit,
+    alternatives: List<AlbumResult> = emptyList(), note: String? = null,
+) {
     var album by remember(initial.libraryKey) { mutableStateOf(initial) }
     var tracks by remember(initial.libraryKey) { mutableStateOf<List<TrackRow>>(emptyList()) }
     var working by remember { mutableStateOf<String?>(null) }
@@ -93,9 +98,12 @@ fun AlbumScreen(vm: AppViewModel, initial: AlbumResult, fromShelf: Boolean, onBa
                 Text(album.artist, style = MaterialTheme.typography.titleMedium, color = Palette.amber)
                 val source = when (album.source) { ScanSource.cover -> "Cover"; ScanSource.barcode -> "Barcode"; ScanSource.search -> "Search" }
                 Text(listOf(album.year, source).filter { it.isNotEmpty() }.joinToString(" · "), color = Palette.textSecondary)
+                note?.let { Text(it, color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall) }
             }
 
             PlayControls(vm, album)
+
+            if (alternatives.isNotEmpty()) Alternatives(alternatives) { vm.pickAlternative(album, it, alternatives) }
 
             if (album.mbid != null) {
                 EditionCard(album, working) {
@@ -145,6 +153,22 @@ private fun PlayControls(vm: AppViewModel, album: AlbumResult) {
                 OutlinedButton(onClick = { vm.open(album, service) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
                     Text(service.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Alternatives(options: List<AlbumResult>, onPick: (AlbumResult) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Not this album?", style = MaterialTheme.typography.titleSmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(options, key = { it.libraryKey }) { a ->
+                Column(Modifier.width(104.dp).clickable { onPick(a) }) {
+                    CoverArt(a.image, Modifier.size(104.dp), 8.dp)
+                    Text(a.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(a.artist, style = MaterialTheme.typography.bodySmall, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

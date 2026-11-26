@@ -17,7 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import stream.shelfplay.app.cover.CloudReader
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import stream.shelfplay.app.AppViewModel
@@ -57,6 +63,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     var joinCode by remember { mutableStateOf("") }
     var familyMessage by remember { mutableStateOf<String?>(null) }
     var versionTaps by remember { mutableIntStateOf(0) }
+    var adminDialog by remember { mutableStateOf(false) }
     val s = vm.settings
 
     Scaffold(
@@ -69,6 +76,12 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             )
         },
     ) { pad ->
+        if (adminDialog) AdminDialog(
+            current = s.adminCode,
+            onSave = { code -> s.adminCode = code; s.spotifyUnlocked = code.isNotBlank(); adminDialog = false
+                vm.show(if (code.isBlank()) "Admin code removed" else "Admin code saved") },
+            onDismiss = { adminDialog = false },
+        )
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Section("Play with")
             MusicService.entries.forEach { service ->
@@ -81,6 +94,37 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
             Footer("Albums open in the app you choose. Apple Music and Spotify open the exact album; YouTube Music opens a search.")
+
+            Divider()
+            Section("Cover recognition")
+            Footer("Covers are read on your phone. For sleeves it can’t read, you can let Google’s Gemini look at the photo.")
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Use Gemini for hard covers", Modifier.weight(1f))
+                Switch(
+                    checked = s.cloudCovers, onCheckedChange = { s.cloudCovers = it },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Palette.amber, checkedThumbColor = androidx.compose.ui.graphics.Color.Black),
+                )
+            }
+            if (s.cloudCovers) {
+                if (s.adminCode.isNotBlank() && FamilySync.isAvailable) {
+                    Footer("Using ShelfPlay’s Gemini key (admin).")
+                } else {
+                    OutlinedTextField(
+                        value = s.geminiKey, onValueChange = { s.geminiKey = it.trim() }, singleLine = true,
+                        label = { Text("Your Gemini API key") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+                    }) { Text("Get a free key from Google AI Studio") }
+                    Footer(
+                        if (CloudReader.isConfigured(s.geminiKey, s.adminCode)) "Hard covers go straight from this phone to Google; ShelfPlay’s servers never see them. Your key stays on this phone."
+                        else "Sign in to Google AI Studio, create an API key and paste it here. The free tier covers far more scans than most collections need."
+                    )
+                }
+            }
 
             Divider()
             Section("Family shelf")
@@ -123,7 +167,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             Section("About")
             Row(Modifier.fillMaxWidth().clickable {
                 versionTaps++
-                if (versionTaps >= 5) { versionTaps = 0; vm.show("Spotify connection is coming in a later build") }
+                if (versionTaps >= 5) { versionTaps = 0; adminDialog = true }
             }.padding(vertical = 8.dp)) {
                 Text("Version", Modifier.weight(1f))
                 Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = Palette.textSecondary)
@@ -133,6 +177,27 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             }) { Text("Source on GitHub") }
         }
     }
+}
+
+@Composable
+private fun AdminDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var code by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Admin code") },
+        text = {
+            OutlinedTextField(
+                value = code, onValueChange = { code = it.trim() }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(code) }) { Text("Save") } },
+        dismissButton = {
+            if (current.isNotEmpty()) TextButton(onClick = { onSave("") }) { Text("Remove") }
+            else TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable private fun Section(title: String) =

@@ -111,6 +111,21 @@ object Catalog {
             ?.results?.mapNotNull(::albumResult) ?: emptyList()
     }
 
+    /** Albums containing songs that match [term]: finds an album when its title alone searches poorly. */
+    suspend fun appleMusicAlbumsViaSongs(term: String, maxAlbums: Int = 6): List<AlbumResult> {
+        if (term.isBlank()) return emptyList()
+        val ids = itunes("https://itunes.apple.com/search", mapOf("term" to term, "entity" to "song", "limit" to "20"))
+            ?.results?.mapNotNull { it.collectionId }?.distinct()?.take(maxAlbums) ?: return emptyList()
+        return appleMusicAlbums(ids)
+    }
+
+    suspend fun appleMusicAlbums(ids: List<Long>): List<AlbumResult> {
+        if (ids.isEmpty()) return emptyList()
+        val albums = itunes("https://itunes.apple.com/lookup", mapOf("id" to ids.joinToString(",")))
+            ?.results?.filter { it.wrapperType == "collection" }?.mapNotNull(::albumResult) ?: return emptyList()
+        return ids.mapNotNull { id -> albums.firstOrNull { it.appleMusicID == id.toString() } }
+    }
+
     suspend fun appleMusicAlbum(artist: String, title: String): AlbumResult? {
         val results = appleMusicAlbums("$artist $title", 5)
         val wantArtist = TextNormalizer.normalize(artist)

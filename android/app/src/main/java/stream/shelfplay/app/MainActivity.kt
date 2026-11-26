@@ -49,7 +49,8 @@ private fun App(vm: AppViewModel) {
         BackHandler(enabled = vm.stack.isNotEmpty()) { vm.pop() }
         when (val top = vm.stack.lastOrNull()) {
             null -> {}
-            is Screen.Result -> AlbumScreen(vm, top.presentation.album, fromShelf = false, onBack = vm::pop)
+            is Screen.Result -> AlbumScreen(vm, top.presentation.album, fromShelf = false, onBack = vm::pop,
+                alternatives = top.presentation.alternatives, note = top.presentation.note)
             is Screen.Editions -> EditionsScreen(vm, top.barcode, top.releases, onBack = vm::pop)
             Screen.Search -> SearchScreen(vm, onBack = vm::pop)
             Screen.Library -> LibraryScreen(vm, onBack = vm::pop)

@@ -16,6 +16,13 @@ class Settings(context: Context) {
     /** Spotify's development mode allows only a few invited accounts, so connecting is hidden behind the worker's ADMIN_CODE. */
     var spotifyUnlocked by boolPref("spotifyUnlocked", false)
 
+    /** Opt-in: send the cover photo to Gemini when on-device reading isn't confident. Off by default. */
+    var cloudCovers by boolPref("cloudCovers", false)
+    /** The user's own Gemini API key (free from Google AI Studio). Stays on this device. */
+    var geminiKey by stringPref("geminiKey", "")
+    /** Worker ADMIN_CODE, entered via the 5-tap gesture; lets the worker's own Gemini key read covers. */
+    var adminCode by stringPref("adminCode", "")
+
     private fun stringPref(key: String, default: String) = pref(key, default, { it }, { it })
 
     private fun boolPref(key: String, default: Boolean): Delegate<Boolean> {

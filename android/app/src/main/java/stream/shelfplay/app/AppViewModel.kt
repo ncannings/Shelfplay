@@ -1,6 +1,8 @@
 package stream.shelfplay.app
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,10 @@ import stream.shelfplay.app.data.ScanSource
 import stream.shelfplay.app.data.Settings
 import stream.shelfplay.app.data.Shelf
 import stream.shelfplay.app.data.TextNormalizer
+import stream.shelfplay.app.cover.CoverImage
+import stream.shelfplay.app.cover.CoverMatcher
+import stream.shelfplay.app.cover.FrameHint
+import stream.shelfplay.app.scan.Shutter
 import java.time.Instant
 
 data class ResultPresentation(
@@ -54,6 +60,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Fired on a successful identification (for haptics). */
     var onSuccess: (() -> Unit)? = null
 
+    /** Still capture from the live camera, for cover mode. */
+    val shutter = Shutter()
+    /** Where the viewfinder sits over the preview, so a capture can be cropped to it. */
+    var frameHint: FrameHint? = null
+
     private var lastBarcode: Pair<String, Long>? = null
     private var toastJob: Job? = null
 
@@ -66,7 +77,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun show(message: String) {
         toast = message
         toastJob?.cancel()
-        toastJob = viewModelScope.launch { delay(3000); toast = null }
+        toastJob = viewModelScope.launch { delay(if (message.length > 60) 5500 else 3000); toast = null }
     }
 
     // Barcode ----------------------------------------------------------------------------------
@@ -132,6 +143,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             year = album.year.ifEmpty { rel.year },
         )
         present(album)
+    }
+
+    // Cover ----------------------------------------------------------------------------------
+
+    fun captureCover() {
+        if (isBusy) return
+        viewModelScope.launch {
+            busyMessage = "Taking the photo…"
+            val photo = shutter.take()
+            if (photo == null) { busyMessage = null; show("Couldn’t take a photo — try a photo from your library"); return@launch }
+            identifyCover(photo, frameHint)
+        }
+    }
+
+    fun identifyPhoto(uri: Uri) {
+        if (isBusy) return
+        viewModelScope.launch {
+            busyMessage = "Opening the photo…"
+            val photo = CoverImage.load(getApplication(), uri)
+            if (photo == null) { busyMessage = null; show("Couldn’t open that photo"); return@launch }
+            identifyCover(photo, null)
+        }
+    }
+
+    private suspend fun identifyCover(photo: Bitmap, frame: FrameHint?) {
+        val s = settings
+        try {
+            val outcome = CoverMatcher(s.cloudCovers, s.geminiKey, s.adminCode).identify(photo, frame) { busyMessage = it }
+            busyMessage = null
+            present(outcome.best, outcome.alternatives, outcome.note)
+        } catch (e: Exception) {
+            busyMessage = null
+            show(e.message ?: "Couldn’t identify this cover")
+        }
+    }
+
+    /** The user says the match was wrong and picks another candidate. */
+    fun pickAlternative(wrong: AlbumResult, pick: AlbumResult, others: List<AlbumResult>) {
+        shelf.delete(wrong)
+        present(pick, others.filter { it.libraryKey != pick.libraryKey } + wrong.copy(source = ScanSource.cover), note = null)
     }
 
     // Search -----------------------------------------------------------------------------------

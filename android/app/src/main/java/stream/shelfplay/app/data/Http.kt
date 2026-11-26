@@ -50,7 +50,7 @@ object Http {
         }
 
     /** POST a JSON body. Returns (status, body); status 0 on network failure. */
-    suspend fun postJson(url: String, body: String, timeoutMs: Int = 10000): Pair<Int, String> =
+    suspend fun postJson(url: String, body: String, timeoutMs: Int = 10000, headers: Map<String, String> = emptyMap()): Pair<Int, String> =
         withContext(Dispatchers.IO) {
             try {
                 val c = URL(url).openConnection() as HttpURLConnection
@@ -58,6 +58,7 @@ object Http {
                 c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
                 c.setRequestProperty("User-Agent", userAgent)
                 c.setRequestProperty("Content-Type", "application/json")
+                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
                 c.outputStream.use { it.write(body.toByteArray()) }
                 val code = c.responseCode
                 val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""

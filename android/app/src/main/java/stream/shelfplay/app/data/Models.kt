@@ -136,6 +136,10 @@ object TextNormalizer {
     fun tokens(s: String): List<String> =
         normalize(s).split(' ').filter { (it.length >= 2 || it.all(Char::isDigit)) && it.isNotEmpty() && it !in stop }
 
+    /** Every word including bracketed qualifiers, e.g. "Rumours (Live)" → [rumours, live]. */
+    fun allWords(s: String): Set<String> =
+        fold(s).replace(Regex("[^a-z0-9 ]"), " ").split(' ').filter { it.length >= 2 }.toSet()
+
     fun albumKey(artist: String, title: String) = normalize(artist) + "|" + normalize(title)
 
     /** Token-overlap similarity in 0..1. */
@@ -151,6 +155,25 @@ object TextNormalizer {
             .split('|').map { it.trim() }.filter { it.isNotEmpty() }
 
     fun isVariousArtists(s: String) = normalize(s).contains("various artists")
+
+    /** Words marking a compilation, live album, cover version etc.: penalised unless printed on the sleeve. */
+    val variantWords = setOf(
+        "greatest", "hits", "best", "collection", "essential", "essentials", "anthology", "gold", "ultimate",
+        "live", "broadway", "cast", "studio", "karaoke", "tribute", "instrumental", "lullaby", "lullabies", "piano",
+        "quartet", "remix", "remixes", "covers", "performs", "reimagined", "acoustic", "sings", "musical",
+    )
+
+    fun levenshtein(a: String, b: String): Int {
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
 
     /**
      * Search text for services that can only be searched (not looked up by ID): the artist is added

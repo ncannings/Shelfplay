@@ -15,13 +15,13 @@
 <main class="prose">
 <h1>Privacy policy</h1>
 <p class="updated">Last updated: 9 November 2026</p>
-<p>ShelfPlay is operated by %%OPERATOR_NAME%% (“we”). This policy explains what happens to your data when you use the ShelfPlay iPhone app and the ShelfPlay web app at this site.</p>
+<p>ShelfPlay is operated by %%OPERATOR_NAME%% (“we”). This policy explains what happens to your data when you use the ShelfPlay iPhone app, the ShelfPlay Android app and the ShelfPlay web app at this site.</p>
 
 <h2>The short version</h2>
 <ul>
   <li>There are no ShelfPlay accounts. We don’t ask for your name or email.</li>
-  <li>In the iPhone app, cover photos are processed on your iPhone and are not uploaded.</li>
-  <li>The iPhone app contains no analytics, advertising or tracking.</li>
+  <li>In the iPhone app, cover photos are processed on your iPhone and are not uploaded. In the Android app they are processed on your phone unless you turn on Gemini cover reading with your own key.</li>
+  <li>The iPhone and Android apps contain no analytics, advertising or tracking.</li>
   <li>Your record library is stored on your device. It only reaches our servers if you choose to use a family shelf.</li>
 </ul>
 
@@ -33,6 +33,16 @@
   <tr><td>Your shelf (library)</td><td>Stored on your iPhone.</td></tr>
   <tr><td>Apple Music</td><td>If you allow access, playback is handled by Apple’s MusicKit under Apple’s privacy policy.</td></tr>
   <tr><td>Spotify sign-in</td><td>If you connect Spotify, the sign-in happens on Spotify’s website and the access tokens are stored in your iPhone’s Keychain. We don’t see your Spotify password.</td></tr>
+</table>
+
+<h2>Android app</h2>
+<table>
+  <tr><th>What</th><th>Where it goes</th></tr>
+  <tr><td>Camera and photos</td><td>Barcodes and cover text are read on your phone with Google’s ML Kit, which runs on the device. Photos are not uploaded to us.</td></tr>
+  <tr><td>Gemini cover reading (off by default)</td><td>If you turn it on and add your own Google Gemini API key, a cover photo the phone can’t read is sent directly from your phone to Google, under Google’s Gemini API terms. The key is stored only on your phone.</td></tr>
+  <tr><td>Barcodes and the album text read from a cover</td><td>Sent as search queries to music catalogues: Apple (iTunes Search), MusicBrainz and Cover Art Archive. These services receive the query and your IP address, as with any web request.</td></tr>
+  <tr><td>Your shelf (library) and settings</td><td>Stored on your phone.</td></tr>
+  <tr><td>Opening an album</td><td>Albums open in the Spotify, Apple Music or YouTube Music app (or website), under that service’s privacy policy.</td></tr>
 </table>
 
 <h2>Web app</h2>

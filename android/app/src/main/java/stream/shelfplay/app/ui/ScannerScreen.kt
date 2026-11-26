@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.NoPhotography
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -47,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +64,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.activity.result.PickVisualMediaRequest
+import stream.shelfplay.app.cover.FrameHint
 import stream.shelfplay.app.AppViewModel
 import stream.shelfplay.app.ScanMode
 import stream.shelfplay.app.Screen
@@ -76,7 +81,7 @@ fun ScannerScreen(vm: AppViewModel) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCamera = it; asked = true }
     LaunchedEffect(Unit) { if (!hasCamera) permission.launch(Manifest.permission.CAMERA) }
     LaunchedEffect(vm.mode) {
-        vm.status = if (vm.mode == ScanMode.Barcode) "Point at a barcode" else "Cover recognition is coming next"
+        vm.status = if (vm.mode == ScanMode.Barcode) "Point at a barcode" else "Frame the cover"
     }
 
     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -84,9 +89,10 @@ fun ScannerScreen(vm: AppViewModel) {
             BarcodeCamera(
                 active = vm.mode == ScanMode.Barcode && !vm.scannerPaused,
                 onBarcode = vm::handleBarcode,
+                shutter = vm.shutter,
                 modifier = Modifier.fillMaxSize(),
             )
-            Viewfinder(vm.mode)
+            Viewfinder(vm.mode) { vm.frameHint = it }
         } else if (asked) {
             NoCamera(onRetry = { permission.launch(Manifest.permission.CAMERA) })
         }
@@ -127,11 +133,18 @@ private fun TopBar(status: String) {
 }
 
 @Composable
-private fun Viewfinder(mode: ScanMode) {
+private fun Viewfinder(mode: ScanMode, onFrame: (FrameHint) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth - 64.dp
         val h = if (mode == ScanMode.Cover) w else w * 0.45f
         val centerY = maxHeight * 0.45f
+        val fw = maxWidth; val fh = maxHeight
+        SideEffect {
+            onFrame(FrameHint(
+                android.graphics.RectF(32.dp / fw, (centerY - h / 2) / fh, (32.dp + w) / fw, (centerY + h / 2) / fh),
+                fw / fh,
+            ))
+        }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = centerY - h / 2).size(w, h)
                 .border(BorderStroke(3.dp, Palette.amber.copy(alpha = 0.85f)), RoundedCornerShape(20.dp))
@@ -141,7 +154,7 @@ private fun Viewfinder(mode: ScanMode) {
             modifier = Modifier.align(Alignment.TopCenter).offset(y = centerY + h / 2 + 16.dp),
         ) {
             Text(
-                if (mode == ScanMode.Barcode) "Point at the barcode" else "Cover recognition is coming next — use Search",
+                if (mode == ScanMode.Barcode) "Point at the barcode" else "Fill the frame with the front cover",
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelLarge,
             )
@@ -151,6 +164,7 @@ private fun Viewfinder(mode: ScanMode) {
 
 @Composable
 private fun BottomControls(vm: AppViewModel) {
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::identifyPhoto) }
     Column(
         Modifier.fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
@@ -175,7 +189,17 @@ private fun BottomControls(vm: AppViewModel) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.Filled.LibraryMusic, "Shelf", 52) { vm.push(Screen.Library) }
             Spacer(Modifier.weight(1f))
-            RoundButton(Icons.Filled.Search, "Search", 64) { vm.push(Screen.Search) }
+            if (vm.mode == ScanMode.Cover) {
+                RoundButton(Icons.Filled.PhotoLibrary, "Choose a photo", 52) {
+                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                Spacer(Modifier.weight(1f))
+                ShutterButton { vm.captureCover() }
+                Spacer(Modifier.weight(1f))
+                RoundButton(Icons.Filled.Search, "Search", 52) { vm.push(Screen.Search) }
+            } else {
+                RoundButton(Icons.Filled.Search, "Search", 64) { vm.push(Screen.Search) }
+            }
             Spacer(Modifier.weight(1f))
             RoundButton(Icons.Filled.Settings, "Settings", 52) { vm.push(Screen.Settings) }
         }
@@ -188,6 +212,15 @@ private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         onClick = onClick, modifier = Modifier.size(size.dp),
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.White.copy(alpha = 0.15f), contentColor = Color.White),
     ) { Icon(icon, contentDescription = label, modifier = Modifier.size((size * 0.42f).dp)) }
+}
+
+@Composable
+private fun ShutterButton(onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(72.dp).border(BorderStroke(4.dp, Color.White), CircleShape),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Palette.amber, contentColor = Color.Black),
+    ) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Take photo of cover", modifier = Modifier.size(30.dp)) }
 }
 
 @Composable

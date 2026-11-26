@@ -33,6 +33,15 @@
 <h2>Apple Intelligence</h2>
 <p>ShelfPlay works on iOS 18 and later. On iPhones with Apple Intelligence turned on (iOS 26), the on-device model improves cover recognition. Check Settings › Apple Intelligence &amp; Siri.</p>
 
+<h2 id="gemini">Your own Gemini key (Android and web app)</h2>
+<p>On Android and in the web app, covers are read on your device first. For sleeves it can’t read, such as artwork with no clear text, you can let Google’s Gemini look at the photo. It’s optional and uses your own free key:</p>
+<ol>
+  <li>Go to <a href="https://aistudio.google.com/apikey" rel="noopener">Google AI Studio</a> and sign in with a Google account.</li>
+  <li>Choose <em>Create API key</em> and copy the key.</li>
+  <li>In ShelfPlay, open Settings › Cover recognition, turn on <em>Use Gemini for hard covers</em> and paste the key.</li>
+</ol>
+<p>The free tier covers far more scans than most collections need. The photo goes straight from your device to Google, never through ShelfPlay’s servers, and the key stays on your device. Google’s terms for the Gemini API apply. A ChatGPT, Gemini or Claude app subscription can’t be used instead: those plans don’t give other apps access.</p>
+
 <h2>Privacy</h2>
 <p>See the <a href="/privacy">privacy policy</a>.</p>
 </main>
