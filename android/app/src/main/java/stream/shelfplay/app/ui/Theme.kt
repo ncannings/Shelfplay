@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,6 +105,6 @@ fun SpotifyAttribution(url: String) {
         contentDescription = "Open Spotify",
         contentScale = ContentScale.Fit,
         modifier = Modifier.background(Color.Black, RoundedCornerShape(4.dp))
-            .clickable { uriHandler.openUri(url) }.padding(10.dp).width(74.dp),
+            .clickable { uriHandler.openUri(url) }.padding(10.dp).width(74.dp).height(21.dp),
     )
 }

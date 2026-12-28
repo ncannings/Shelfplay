@@ -89,7 +89,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lastBarcode?.let { (c, at) -> if (c == code && now - at < 10_000) return }
         lastBarcode = code to now
 
-        shelf.albums.value.firstOrNull { it.barcode == code && it.matchedTracks != null }?.let { present(it); return }
+        shelf.albums.value.firstOrNull { it.barcode == code && it.matchedTracks != null && !it.ambiguousSpotifyMetadata }?.let { present(it); return }
 
         viewModelScope.launch {
             busyMessage = "Looking up $code…"

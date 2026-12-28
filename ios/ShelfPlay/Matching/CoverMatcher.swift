@@ -150,7 +150,7 @@ final class CoverMatcher {
     /// Nearest shelf cover, accepted only if it's close *and* clearly closer than the runner-up.
     private func nearestShelfMatch(_ print: FeaturePrintObservation, shelf: [AlbumResult]) -> AlbumResult? {
         var scored: [(AlbumResult, Double)] = []
-        for album in shelf where album.coverPrintConfirmed {
+        for album in shelf where album.coverPrintConfirmed && !album.hasAmbiguousSpotifyMetadata {
             guard let data = album.coverPrint, let stored = CoverImageProcessor.unarchive(data),
                   let d = try? print.distance(to: stored) else { continue }
             scored.append((album, d))

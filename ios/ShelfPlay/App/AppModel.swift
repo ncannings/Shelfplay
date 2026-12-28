@@ -87,7 +87,7 @@ final class AppModel {
         lastBarcode = (code, .now)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
 
-        if let known = shelf().first(where: { $0.barcode == code && $0.matchedTracks != nil }) {
+        if let known = shelf().first(where: { $0.barcode == code && $0.matchedTracks != nil && !$0.hasAmbiguousSpotifyMetadata }) {
             present(known)
             return
         }

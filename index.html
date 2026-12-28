@@ -1806,7 +1806,7 @@ async function handleBarcode(upc) {
   setStatus('scanning', `Found ${upc} — looking up...`);
 
   // Check local library first — if we have matched tracks for this barcode, use them
-  const existingLib = getLibrary().find(e => e.barcode === upc && e.matchedTracks);
+  const existingLib = getLibrary().find(e => e.barcode === upc && e.matchedTracks && !isAmbiguousSpotify(e) && !(e.catalogueSource === 'spotify' && !spotifyContentURL(e.uri)));
   if (existingLib) {
     hideProcessing();
     currentResult = existingLib;
