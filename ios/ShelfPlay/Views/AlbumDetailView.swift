@@ -52,7 +52,7 @@ struct AlbumDetailView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        .confirmationDialog("Remove \(album.name) from your shelf?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Remove this release from your shelf?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 model.delete(album)
                 dismiss()
@@ -63,21 +63,22 @@ struct AlbumDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CoverArt(url: album.imageLarge ?? album.image, cornerRadius: 14)
+            CoverArt(url: album.displayArt(album.imageLarge ?? album.image), cornerRadius: 4)
                 .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                 .frame(maxWidth: 320)
                 .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 4) {
-                Text(album.name).font(.title2.weight(.bold)).fontDesign(.serif)
-                Text(album.artist).font(.headline).foregroundStyle(Theme.amber)
+                Text(album.displayName).font(.title2.weight(.bold)).fontDesign(.serif)
+                Text(album.displayArtist).font(.headline).foregroundStyle(Theme.amber)
                 HStack(spacing: 8) {
-                    if !album.year.isEmpty { Text(album.year) }
+                    if !album.displayYear.isEmpty { Text(album.displayYear) }
                     Label(album.source == .cover ? "Cover" : album.source == .barcode ? "Barcode" : "Search",
                           systemImage: album.source == .cover ? "photo" : album.source == .barcode ? "barcode" : "magnifyingglass")
                 }
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
             }
+            if let link = album.spotifyAttributionURL { SpotifyAttribution(url: link) }
             if let note = presentation?.note {
                 Label(note, systemImage: note.contains("Apple Intelligence") ? "apple.intelligence" : "sparkles")
                     .font(.footnote.weight(.medium))
@@ -212,15 +213,18 @@ struct AlbumDetailView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(presentation.alternatives) { alt in
+                        VStack(alignment: .leading) {
                         Button { model.replace(album, with: alt, in: presentation) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                CoverArt(url: alt.image).frame(width: 110)
-                                Text(alt.name).font(.caption.weight(.semibold)).lineLimit(2)
-                                Text(alt.artist).font(.caption2).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                                CoverArt(url: alt.displayArt(alt.image), cornerRadius: 4).frame(width: 110)
+                                Text(alt.displayName).font(.caption.weight(.semibold))
+                                Text(alt.displayArtist).font(.caption2).foregroundStyle(Theme.textSecondary)
                             }
                             .frame(width: 110, alignment: .leading)
                         }
                         .buttonStyle(.plain)
+                        if let url = alt.spotifyAttributionURL { SpotifyAttribution(url: url) }
+                        }
                     }
                 }
             }
@@ -238,7 +242,16 @@ struct AlbumDetailView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, t in
                     HStack(spacing: 12) {
                         Text("\(t.number)").font(.footnote.monospacedDigit()).foregroundStyle(Theme.textSecondary).frame(width: 24, alignment: .trailing)
-                        Text(t.title).font(.subheadline).lineLimit(1)
+                        VStack(alignment: .leading) {
+                            Text(t.title).font(.subheadline)
+                            if let url = t.spotifyURL {
+                                SpotifyAttribution(url: url)
+                            } else if let matched = album.matchedTracks, i < matched.count,
+                                      let url = AlbumResult.spotifyContentURL(matched[i].spotifyURI) {
+                                Text("Spotify match").font(.caption).foregroundStyle(Theme.textSecondary)
+                                SpotifyAttribution(url: url)
+                            }
+                        }
                         Spacer()
                         if let m = album.matchedTracks, i < m.count, !m[i].found {
                             Image(systemName: "xmark.circle").foregroundStyle(Theme.textSecondary).font(.caption)
@@ -317,21 +330,24 @@ struct SearchSheet: View {
             List {
                 if searching { ProgressView().frame(maxWidth: .infinity) }
                 ForEach(results) { album in
+                    VStack(alignment: .leading) {
                     Button {
                         var a = album
                         a.source = .search
                         model.choose(a)
                     } label: {
                         HStack(spacing: 12) {
-                            CoverArt(url: album.image, cornerRadius: 6).frame(width: 52)
+                            CoverArt(url: album.displayArt(album.image), cornerRadius: 4).frame(width: 52)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                                Text([album.artist, album.year].filter { !$0.isEmpty }.joined(separator: " · "))
+                                Text(album.displayName).font(.subheadline.weight(.semibold))
+                                Text([album.displayArtist, album.displayYear].filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
                     .buttonStyle(.plain)
+                    if let url = album.spotifyAttributionURL { SpotifyAttribution(url: url) }
+                    }
                 }
             }
             .overlay {

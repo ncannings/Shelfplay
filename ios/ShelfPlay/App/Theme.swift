@@ -23,12 +23,13 @@ struct Wordmark: View {
 struct CoverArt: View {
     let url: URL?
     var cornerRadius: CGFloat = 10
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+        AsyncImage(url: url) { phase in
             switch phase {
             case .success(let image):
-                image.resizable().scaledToFill()
+                image.resizable().scaledToFit()
             default:
                 ZStack {
                     Theme.surfaceRaised
@@ -39,6 +40,20 @@ struct CoverArt: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: sizeClass == .regular ? 8 : 4, style: .continuous))
+    }
+}
+
+struct SpotifyAttribution: View {
+    let url: URL
+    var body: some View {
+        Link(destination: url) {
+            Image("SpotifyFullLogo").resizable().scaledToFit()
+                .frame(width: 74)
+                .padding(10)
+                .background(.black, in: RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open Spotify")
     }
 }

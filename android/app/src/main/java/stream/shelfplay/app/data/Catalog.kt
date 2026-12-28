@@ -91,6 +91,7 @@ object Catalog {
         val id = i.collectionId ?: return null
         val name = i.collectionName ?: return null
         return AlbumResult(
+            catalogueSource = "other", artworkSource = "other",
             name = name.replace(" - Single", "").replace(" - EP", ""),
             artist = i.artistName ?: "",
             year = (i.releaseDate ?: "").take(4),

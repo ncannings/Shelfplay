@@ -35,6 +35,9 @@ struct AlbumResult: Codable, Hashable, Identifiable {
     var artist: String
     var year: String = ""
     var spotifyURI: String?
+    /// Explicit provenance of display metadata and artwork; nil is untrusted legacy data.
+    var catalogueSource: String? = "other"
+    var artworkSource: String?
     var appleMusicID: String?
     var appleMusicURL: String?
     var image: URL?
@@ -65,11 +68,38 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         return "local:\(artist):\(name)".lowercased()
     }
 
+    static func spotifyContentURL(_ uri: String?) -> URL? {
+        guard let uri else { return nil }
+        let p = uri.split(separator: ":", omittingEmptySubsequences: false)
+        guard p.count == 3, p[0] == "spotify", ["album", "track", "playlist"].contains(String(p[1])),
+              p[2].count == 22, String(p[2]).range(of: "^[A-Za-z0-9]{22}$", options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://open.spotify.com/\(p[1])/\(p[2])")
+    }
+
+    var hasAmbiguousSpotifyMetadata: Bool {
+        (catalogueSource != "other" && catalogueSource != "spotify" && spotifyURI != nil) ||
+        (catalogueSource == "spotify" && Self.spotifyContentURL(spotifyURI) == nil)
+    }
+    var displayName: String { hasAmbiguousSpotifyMetadata ? "Saved release (rescan to confirm catalogue)" : name }
+    var displayArtist: String { hasAmbiguousSpotifyMetadata ? "" : artist }
+    var displayYear: String { hasAmbiguousSpotifyMetadata ? "" : year }
+    var spotifyAttributionURL: URL? {
+        guard catalogueSource == "spotify" || hasAmbiguousSpotifyMetadata else { return nil }
+        return Self.spotifyContentURL(spotifyURI)
+    }
+    func displayArt(_ url: URL?) -> URL? {
+        guard !hasAmbiguousSpotifyMetadata, let url else { return nil }
+        if catalogueSource == "spotify" { return artworkSource == "spotify" ? url : nil }
+        let host = url.host?.lowercased() ?? ""
+        return artworkSource == "spotify" || host == "scdn.co" || host.hasSuffix(".scdn.co") ||
+            host == "spotifycdn.com" || host.hasSuffix(".spotifycdn.com") ? nil : url
+    }
     var hasSpotify: Bool { spotifyURI != nil || !(trackURIs ?? []).isEmpty || playlistURI != nil }
     var hasAppleMusic: Bool { appleMusicID != nil }
 
     /// Physical release differs from the streaming match (compilations, regional editions).
     var mismatchDescription: String? {
+        guard !hasAmbiguousSpotifyMetadata else { return nil }
         var parts: [String] = []
         if let mbTitle, TextNormalizer.normalize(mbTitle) != TextNormalizer.normalize(name) {
             parts.append("Your disc: “\(mbTitle)” — streaming match: “\(name)”")
@@ -92,10 +122,16 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         spotifyURI = spotifyURI ?? other.spotifyURI
         appleMusicID = appleMusicID ?? other.appleMusicID
         appleMusicURL = appleMusicURL ?? other.appleMusicURL
-        image = image ?? other.image
-        imageLarge = imageLarge ?? other.imageLarge
-        totalTracks = totalTracks ?? other.totalTracks
-        if year.isEmpty { year = other.year }
+        // Keep artwork provenance paired with the URLs; never fill a Spotify album from another source.
+        if image == nil && imageLarge == nil && catalogueSource == other.catalogueSource {
+            image = other.image
+            imageLarge = other.imageLarge
+            artworkSource = other.artworkSource
+        }
+        if catalogueSource == other.catalogueSource {
+            totalTracks = totalTracks ?? other.totalTracks
+            if year.isEmpty { year = other.year }
+        }
         barcode = barcode ?? other.barcode
         mbid = mbid ?? other.mbid
         mbTitle = mbTitle ?? other.mbTitle
@@ -109,7 +145,7 @@ struct AlbumResult: Codable, Hashable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, artist, year, image, imageLarge, totalTracks, barcode, mbid, mbTitle,
+        case name, artist, year, image, imageLarge, totalTracks, barcode, mbid, mbTitle, catalogueSource, artworkSource,
              mbTrackCount, matchedTracks, source, scannedAt, coverPrint, coverPrintConfirmed
         case spotifyURI = "uri"
         case appleMusicID = "appleMusicId"
@@ -133,6 +169,8 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         artist = (try? c.decode(String.self, forKey: .artist)) ?? ""
         year = (try? c.decode(String.self, forKey: .year)) ?? ""
         spotifyURI = try? c.decodeIfPresent(String.self, forKey: .spotifyURI)
+        catalogueSource = try? c.decodeIfPresent(String.self, forKey: .catalogueSource)
+        artworkSource = try? c.decodeIfPresent(String.self, forKey: .artworkSource)
         appleMusicID = try? c.decodeIfPresent(String.self, forKey: .appleMusicID)
         appleMusicURL = try? c.decodeIfPresent(String.self, forKey: .appleMusicURL)
         image = (try? c.decodeIfPresent(String.self, forKey: .image)).flatMap { $0.flatMap(URL.init(string:)) }
@@ -164,6 +202,8 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         try c.encode(artist, forKey: .artist)
         try c.encode(year, forKey: .year)
         try c.encodeIfPresent(spotifyURI, forKey: .spotifyURI)
+        try c.encodeIfPresent(catalogueSource, forKey: .catalogueSource)
+        try c.encodeIfPresent(artworkSource, forKey: .artworkSource)
         try c.encodeIfPresent(appleMusicID, forKey: .appleMusicID)
         try c.encodeIfPresent(appleMusicURL, forKey: .appleMusicURL)
         try c.encodeIfPresent(image?.absoluteString, forKey: .image)

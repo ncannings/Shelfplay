@@ -104,7 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     releases.firstOrNull()?.let { rel ->
                         album = album.copy(mbid = rel.mbid, mbTrackCount = rel.trackCount, mbTitle = rel.title)
                         if (TextNormalizer.normalize(rel.title) != TextNormalizer.normalize(album.name)) {
-                            Catalog.coverArt(rel.mbid)?.let { (s, l) -> album = album.copy(image = s, imageLarge = l) }
+                            Catalog.coverArt(rel.mbid)?.let { (s, l) -> album = album.copy(image = s, imageLarge = l, artworkSource = "other") }
                         }
                     }
                     present(album)
@@ -136,8 +136,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun presentRelease(rel: MBRelease, barcode: String) {
         val found = viewModelScope.async { Catalog.appleMusicAlbum(rel.artist, rel.title) }
         val art = viewModelScope.async { Catalog.coverArt(rel.mbid) }
-        var album = found.await() ?: AlbumResult(name = rel.title, artist = rel.artist, year = rel.year)
-        art.await()?.let { (s, l) -> album = album.copy(image = s, imageLarge = l) }
+        var album = found.await() ?: AlbumResult(name = rel.title, artist = rel.artist, year = rel.year, catalogueSource = "other", artworkSource = "other")
+        art.await()?.let { (s, l) -> album = album.copy(image = s, imageLarge = l, artworkSource = "other") }
         album = album.copy(
             barcode = barcode, mbid = rel.mbid, mbTitle = rel.title, mbTrackCount = rel.trackCount,
             year = album.year.ifEmpty { rel.year },
@@ -214,7 +214,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val saved = shelf.save(album.copy(scannedAt = Instant.now().toString()))
         stack.removeAll { it is Screen.Result || it is Screen.Editions }
         push(Screen.Result(ResultPresentation(saved, alternatives, note)))
-        status = "${saved.artist} — ${saved.name}"
+        status = "Album found"
         onSuccess?.invoke()
         syncInBackground()
     }

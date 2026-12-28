@@ -40,6 +40,8 @@ data class AlbumResult(
     @SerialName("appleMusicUrl") val appleMusicURL: String? = null,
     val image: String? = null,
     val imageLarge: String? = null,
+    val catalogueSource: String? = null,
+    val artworkSource: String? = null,
     val totalTracks: Int? = null,
     val barcode: String? = null,
     val mbid: String? = null,
@@ -53,6 +55,22 @@ data class AlbumResult(
     val source: ScanSource = ScanSource.barcode,
     val scannedAt: String = Instant.now().toString(),
 ) {
+    val ambiguousSpotifyMetadata: Boolean
+        get() = (catalogueSource != "other" && catalogueSource != "spotify" && spotifyURI != null) ||
+            (catalogueSource == "spotify" && spotifyContentURL(spotifyURI) == null)
+    val displayName: String get() = if (ambiguousSpotifyMetadata) "Saved release (rescan to confirm catalogue)" else name
+    val displayArtist: String get() = if (ambiguousSpotifyMetadata) "" else artist
+    val displayYear: String get() = if (ambiguousSpotifyMetadata) "" else year
+    val spotifyAttributionURL: String?
+        get() = if (catalogueSource == "spotify" || ambiguousSpotifyMetadata) spotifyContentURL(spotifyURI) else null
+    fun displayArt(url: String?): String? {
+        if (ambiguousSpotifyMetadata || url == null) return null
+        if (catalogueSource == "spotify") return url.takeIf { artworkSource == "spotify" }
+        val host = runCatching { java.net.URI(url).host?.lowercase() ?: "" }.getOrDefault("")
+        return url.takeUnless { artworkSource == "spotify" || host == "scdn.co" || host.endsWith(".scdn.co") ||
+            host == "spotifycdn.com" || host.endsWith(".spotifycdn.com") }
+    }
+
     val libraryKey: String
         get() = spotifyURI
             ?: appleMusicID?.let { "applemusic:album:$it" }
@@ -64,6 +82,7 @@ data class AlbumResult(
     /** Physical release differs from the streaming match (compilations, regional editions). */
     val mismatchDescription: String?
         get() {
+            if (ambiguousSpotifyMetadata) return null
             val parts = mutableListOf<String>()
             if (mbTitle != null && TextNormalizer.normalize(mbTitle) != TextNormalizer.normalize(name)) {
                 parts += "Your disc: “$mbTitle” — streaming match: “$name”"
@@ -87,10 +106,11 @@ data class AlbumResult(
         spotifyURI = spotifyURI ?: o.spotifyURI,
         appleMusicID = appleMusicID ?: o.appleMusicID,
         appleMusicURL = appleMusicURL ?: o.appleMusicURL,
-        image = image ?: o.image,
-        imageLarge = imageLarge ?: o.imageLarge,
-        totalTracks = totalTracks ?: o.totalTracks,
-        year = year.ifEmpty { o.year },
+        image = if (image == null && imageLarge == null && catalogueSource == o.catalogueSource) o.image else image,
+        imageLarge = if (image == null && imageLarge == null && catalogueSource == o.catalogueSource) o.imageLarge else imageLarge,
+        artworkSource = if (image == null && imageLarge == null && catalogueSource == o.catalogueSource) o.artworkSource else artworkSource,
+        totalTracks = totalTracks ?: o.totalTracks.takeIf { catalogueSource == o.catalogueSource },
+        year = year.ifEmpty { if (catalogueSource == o.catalogueSource) o.year else "" },
         barcode = barcode ?: o.barcode,
         mbid = mbid ?: o.mbid,
         mbTitle = mbTitle ?: o.mbTitle,
@@ -98,6 +118,11 @@ data class AlbumResult(
         matchedTracks = matchedTracks ?: o.matchedTracks,
         trackURIs = trackURIs ?: o.trackURIs,
     )
+}
+
+fun spotifyContentURL(uri: String?): String? {
+    val match = Regex("^spotify:(album|track|playlist):([A-Za-z0-9]{22})$").matchEntire(uri ?: "") ?: return null
+    return "https://open.spotify.com/${match.groupValues[1]}/${match.groupValues[2]}"
 }
 
 /** A MusicBrainz release, used when a barcode maps to several editions. */

@@ -1,6 +1,10 @@
 package stream.shelfplay.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +22,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalConfiguration
+import stream.shelfplay.app.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -81,9 +89,21 @@ fun CoverArt(url: String?, modifier: Modifier = Modifier, cornerRadius: Dp = 10.
     SubcomposeAsyncImage(
         model = url,
         contentDescription = null,
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         loading = { placeholder() },
         error = { placeholder() },
-        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(cornerRadius)),
+        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(if (LocalConfiguration.current.screenWidthDp >= 768) 8.dp else 4.dp)),
+    )
+}
+
+@Composable
+fun SpotifyAttribution(url: String) {
+    val uriHandler = LocalUriHandler.current
+    Image(
+        painter = painterResource(R.drawable.spotify_full_logo_white),
+        contentDescription = "Open Spotify",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.background(Color.Black, RoundedCornerShape(4.dp))
+            .clickable { uriHandler.openUri(url) }.padding(10.dp).width(74.dp),
     )
 }

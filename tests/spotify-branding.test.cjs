@@ -1,0 +1,43 @@
+// Run from repository root: node tests/spotify-branding.test.cjs
+const fs = require("fs");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const html = fs.readFileSync("index.html", "utf8");
+const start = html.indexOf("const SPOTIFY_FULL_LOGO =");
+const stop = html.indexOf("let lastScannedBarcode", start);
+assert.ok(start >= 0 && stop > start);
+const ctx = vm.createContext({});
+vm.runInContext(html.slice(start, stop) + "\nthis.testAPI = {spotifyContentURL,displayAlbum,spotifyAttribution};",ctx);
+const {spotifyContentURL,displayAlbum,spotifyAttribution}=ctx.testAPI;
+const id = "ABCDEFGHIJKLMNOPQRSTUV";
+const uri = "spotify:album:" + id;
+const art = "https://i.scdn.co/image/synthetic-fixture";
+const other = "https://example.test/cover.png";
+assert.equal(spotifyContentURL(uri), "https://open.spotify.com/album/" + id);
+assert.equal(spotifyContentURL("spotify:track:" + id), "https://open.spotify.com/track/" + id);
+for (const bad of ["https://open.spotify.com/search/test", "spotify:album:bad", "spotify:artist:"+id, "spotify:album:"+id+"/wrong", "spotify:album:"+id+"\n"]) {
+    assert.equal(spotifyContentURL(bad), null);
+}
+const fresh = {uri,catalogueSource:"spotify",artworkSource:"spotify",name:"Synthetic Album",artist:"Synthetic Artist",year:"2026",image:art};
+assert.equal(displayAlbum(fresh).name,fresh.name);
+assert.equal(displayAlbum(fresh).image,art);
+assert.equal(displayAlbum(fresh).attribution,spotifyContentURL(uri));
+assert.equal(displayAlbum({...fresh,artworkSource:"other",image:other}).image,null);
+assert.equal(displayAlbum({...fresh,uri:null}).artist,"");
+assert.equal(displayAlbum({uri,name:"Unknown legacy",artist:"Unknown",image:art}).image,null);
+assert.equal(displayAlbum({uri,name:"Unknown legacy",artist:"Unknown"}).artist,"");
+const apple = {uri,catalogueSource:"other",artworkSource:"other",name:"Independent Album",artist:"Independent Artist",image:other};
+assert.equal(displayAlbum(apple).name,apple.name);
+assert.equal(displayAlbum(apple).image,other);
+assert.equal(displayAlbum(apple).attribution,null);
+assert.equal(displayAlbum({...apple,image:art}).image,null);
+assert.equal(displayAlbum({...apple,artworkSource:"spotify"}).image,null);
+const link=spotifyAttribution(spotifyContentURL(uri));
+assert.ok(link.includes('href="https://open.spotify.com/album/'+id+'"'));
+assert.ok(link.includes('data:image/svg+xml,'));
+assert.equal(spotifyAttribution(null),"");
+assert.ok(html.lastIndexOf("object-fit: contain") > html.lastIndexOf(".library-item-art img { width:"));
+assert.ok(html.includes(".album-art, .detail-art, .library-item-art { border-radius: 4px; }"));
+assert.ok(html.includes(".album-art, .detail-art, .library-item-art { border-radius: 8px; }"));
+for(const required of ["displayAlbum(data)","displayAlbum(album)","displayAlbum(item)","spotifyAttribution(trackLink)","catalogueSource: data.catalogueSource"]) assert.ok(html.includes(required),required);
+console.log("Synthetic Spotify branding tests passed (no network or actual artwork).");

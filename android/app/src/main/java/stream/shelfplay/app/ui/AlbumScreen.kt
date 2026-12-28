@@ -59,6 +59,7 @@ import stream.shelfplay.app.data.Catalog
 import stream.shelfplay.app.data.MusicService
 import stream.shelfplay.app.data.ScanSource
 import stream.shelfplay.app.data.TrackRow
+import stream.shelfplay.app.data.spotifyContentURL
 
 /** Scan result and shelf detail page. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,12 +93,13 @@ fun AlbumScreen(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            CoverArt(album.imageLarge ?: album.image, Modifier.widthIn(max = 320.dp).fillMaxWidth().align(Alignment.CenterHorizontally), 14.dp)
+            CoverArt(album.displayArt(album.imageLarge ?: album.image), Modifier.widthIn(max = 320.dp).fillMaxWidth().align(Alignment.CenterHorizontally), 4.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(album.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                Text(album.artist, style = MaterialTheme.typography.titleMedium, color = Palette.amber)
+                Text(album.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                Text(album.displayArtist, style = MaterialTheme.typography.titleMedium, color = Palette.amber)
                 val source = when (album.source) { ScanSource.cover -> "Cover"; ScanSource.barcode -> "Barcode"; ScanSource.search -> "Search" }
-                Text(listOf(album.year, source).filter { it.isNotEmpty() }.joinToString(" · "), color = Palette.textSecondary)
+                Text(listOf(album.displayYear, source).filter { it.isNotEmpty() }.joinToString(" · "), color = Palette.textSecondary)
+                album.spotifyAttributionURL?.let { SpotifyAttribution(it) }
                 note?.let { Text(it, color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall) }
             }
 
@@ -129,7 +131,7 @@ fun AlbumScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Remove ${album.name} from your shelf?") },
+            title = { Text("Remove this release from your shelf?") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(album); onBack() }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
@@ -166,9 +168,10 @@ private fun Alternatives(options: List<AlbumResult>, onPick: (AlbumResult) -> Un
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(options, key = { it.libraryKey }) { a ->
                 Column(Modifier.width(104.dp).clickable { onPick(a) }) {
-                    CoverArt(a.image, Modifier.size(104.dp), 8.dp)
-                    Text(a.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(a.artist, style = MaterialTheme.typography.bodySmall, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CoverArt(a.displayArt(a.image), Modifier.size(104.dp), 4.dp)
+                    Text(a.displayName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(a.displayArtist, style = MaterialTheme.typography.bodySmall, color = Palette.textSecondary)
+                    a.spotifyAttributionURL?.let { SpotifyAttribution(it) }
                 }
             }
         }
@@ -209,10 +212,16 @@ private fun TrackList(album: AlbumResult, tracks: List<TrackRow>) {
     if (rows.isEmpty()) return
     Column {
         Text(if (album.matchedTracks != null) "Your disc" else "Tracks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
-        rows.forEach { t ->
+        rows.forEachIndexed { i, t ->
             Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${t.number}", color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(28.dp))
-                Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.bodyMedium)
+                    album.matchedTracks?.getOrNull(i)?.spotifyURI?.let(::spotifyContentURL)?.let {
+                        Text("Spotify match", style = MaterialTheme.typography.bodySmall)
+                        SpotifyAttribution(it)
+                    }
+                }
                 Text(t.duration, color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider(color = Palette.surfaceRaised)

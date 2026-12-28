@@ -12,6 +12,7 @@ struct TrackRow: Identifiable, Hashable {
     let number: Int
     let title: String
     let durationMs: Int?
+    var spotifyURL: URL? = nil
     var duration: String {
         guard let ms = durationMs else { return "" }
         return String(format: "%d:%02d", ms / 60000, (ms % 60000) / 1000)
@@ -48,8 +49,10 @@ final class SpotifyAPI {
     }
 
     private func result(_ a: AlbumDTO) -> AlbumResult {
-        var r = AlbumResult(name: a.name, artist: a.artists.first?.name ?? "", year: String((a.release_date ?? "").prefix(4)))
+        var r = AlbumResult(name: a.name, artist: a.artists.map(\.name).joined(separator: ", "), year: String((a.release_date ?? "").prefix(4)))
         r.spotifyURI = a.uri
+        r.catalogueSource = "spotify"
+        r.artworkSource = "spotify"
         r.image = URL(string: (a.images.count > 1 ? a.images[1] : a.images.first)?.url ?? "")
         r.imageLarge = URL(string: a.images.first?.url ?? "")
         r.totalTracks = a.total_tracks
@@ -166,7 +169,10 @@ final class SpotifyAPI {
         let id = uri.replacingOccurrences(of: "spotify:album:", with: "")
         guard let (data, status) = await send("albums/\(id)/tracks", query: ["limit": "50"]), status == 200,
               let s = try? JSONDecoder().decode(S.self, from: data) else { return [] }
-        return s.items.map { TrackRow(id: $0.id ?? UUID().uuidString, number: $0.track_number, title: $0.name, durationMs: $0.duration_ms) }
+        return s.items.compactMap { t in
+            guard let id = t.id, let url = AlbumResult.spotifyContentURL("spotify:track:\(id)") else { return nil }
+            return TrackRow(id: id, number: t.track_number, title: t.name, durationMs: t.duration_ms, spotifyURL: url)
+        }
     }
 
     // MARK: Devices & playback

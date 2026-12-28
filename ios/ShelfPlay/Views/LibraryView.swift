@@ -29,14 +29,18 @@ struct LibraryView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 20) {
                     ForEach(filtered) { item in
+                        let album = item.result
+                        VStack(alignment: .leading) {
                         NavigationLink(value: item.key) {
                             VStack(alignment: .leading, spacing: 6) {
-                                CoverArt(url: item.imageURL)
-                                Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(item.artist).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                                CoverArt(url: album.displayArt(album.image), cornerRadius: 4)
+                                Text(album.displayName).font(.subheadline.weight(.semibold))
+                                Text(album.displayArtist).font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                         .buttonStyle(.plain)
+                        if let url = album.spotifyAttributionURL { SpotifyAttribution(url: url) }
+                        }
                     }
                 }
                 .padding(16)

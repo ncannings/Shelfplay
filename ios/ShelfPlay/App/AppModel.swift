@@ -107,9 +107,10 @@ final class AppModel {
                 album.mbid = rel.mbid
                 album.mbTrackCount = rel.trackCount
                 album.mbTitle = rel.title
-                if TextNormalizer.normalize(rel.title) != TextNormalizer.normalize(album.name), let art = await Catalog.coverArt(mbid: rel.mbid) {
+                if album.catalogueSource != "spotify", TextNormalizer.normalize(rel.title) != TextNormalizer.normalize(album.name), let art = await Catalog.coverArt(mbid: rel.mbid) {
                     album.image = art.small
                     album.imageLarge = art.large
+                    album.artworkSource = "other"
                 }
             }
             if album.spotifyURI == nil, spotify.isConnected, let s = await spotify.findAlbum(matching: album) {
@@ -144,15 +145,16 @@ final class AppModel {
         async let found = lookup(artist: rel.artist, title: rel.title)
         async let art = Catalog.coverArt(mbid: rel.mbid)
         var album = await found ?? AlbumResult(name: rel.title, artist: rel.artist, year: rel.year)
-        if let art = await art {
+        if let art = await art, album.catalogueSource != "spotify" {
             album.image = art.small
             album.imageLarge = art.large
+            album.artworkSource = "other"
         }
         album.barcode = barcode
         album.mbid = rel.mbid
         album.mbTitle = rel.title
         album.mbTrackCount = rel.trackCount
-        if album.year.isEmpty { album.year = rel.year }
+        if album.year.isEmpty && album.catalogueSource != "spotify" { album.year = rel.year }
         present(album)
     }
 
@@ -211,7 +213,7 @@ final class AppModel {
         album.scannedAt = .now
         let saved = save(album)
         sheet = .result(ResultPresentation(album: saved, alternatives: alternatives, note: note))
-        status = "\(saved.artist) — \(saved.name)"
+        status = "Album found"
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if settings.saveToSpotifyLibrary, let uri = saved.spotifyURI {
             Task { await spotify.saveAlbumToLibrary(uri: uri) }
@@ -372,7 +374,7 @@ final class AppModel {
 
         updated.matchedTracks = tracks
         updated.trackURIs = tracks.compactMap(\.spotifyURI)
-        if let mbTitle = album.mbTitle, TextNormalizer.normalize(mbTitle) != TextNormalizer.normalize(album.name) { updated.name = mbTitle }
+        if album.catalogueSource != "spotify", !album.hasAmbiguousSpotifyMetadata, let mbTitle = album.mbTitle, TextNormalizer.normalize(mbTitle) != TextNormalizer.normalize(album.name) { updated.name = mbTitle }
         if spotify.isConnected, updated.playlistURI == nil, !(updated.trackURIs ?? []).isEmpty {
             progress("Creating Spotify playlist…")
             let name = updated.artist.isEmpty ? updated.name : "\(updated.name) — \(updated.artist)"

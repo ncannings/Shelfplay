@@ -294,7 +294,6 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .album-year { font-size: 12px; color: var(--text-3); margin-top: 4px; }
-
   .device-label {
     font-size: 10px; font-weight: 600; color: var(--text-3);
     text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px;
@@ -833,6 +832,23 @@
   }
   .cookie-accept { background: var(--amber); color: var(--bg); }
   .cookie-decline { background: var(--surface-2); color: var(--text-2); }
+  /* Spotify content: artwork is never cropped or overlaid. */
+  .album-art, .detail-art, .library-item-art { border-radius: 4px; }
+  .album-art img, .detail-art img, .library-item-art img { object-fit: contain; }
+  @media (min-width: 768px) {
+    .album-art, .detail-art, .library-item-art { border-radius: 8px; }
+  }
+  .spotify-content-link {
+    display: inline-flex; align-items:center; background:#000; padding:10px;
+    margin-top:4px; border-radius:4px; color:white; text-decoration:none; flex-shrink:0;
+  }
+  .spotify-content-link img { width:74px; height:auto; display:block; }
+  .album-title, .album-artist, .library-item-title, .library-item-artist, .track-name {
+    white-space:normal; overflow-wrap:anywhere; text-overflow:clip;
+  }
+
+
+
 </style>
 <!-- Google Analytics (consent mode) — Replace GA_ID with your own Measurement ID or remove this block -->
 <script>
@@ -1137,6 +1153,7 @@ if (GA_ID) {
     <div class="detail-title" id="detailTitle"></div>
     <div class="detail-artist" id="detailArtist"></div>
     <div class="detail-year" id="detailYear"></div>
+    <div id="detailSpotifyAttribution"></div>
   </div>
   <div class="track-list" id="trackList">
     <div class="track-list-title">Tracks</div>
@@ -1815,7 +1832,7 @@ async function handleBarcode(upc) {
       // Use Cover Art Archive if title differs (compilation mismatch)
       if (rel.title.toLowerCase() !== spotifyUpc.name.toLowerCase()) {
         const coverArt = await fetchCoverArt(rel.mbid);
-        if (coverArt) { spotifyUpc.image = coverArt.image; spotifyUpc.imageLarge = coverArt.imageLarge; }
+        if (coverArt && spotifyUpc.catalogueSource !== 'spotify') { spotifyUpc.image = coverArt.image; spotifyUpc.imageLarge = coverArt.imageLarge; spotifyUpc.artworkSource = 'other'; }
       }
     }
     hideProcessing();
@@ -1847,7 +1864,7 @@ async function handleBarcode(upc) {
     result.mbid = rel.mbid;
     result.mbTrackCount = rel.trackCount;
     result.mbTitle = rel.title;
-    if (coverArt) { result.image = coverArt.image; result.imageLarge = coverArt.imageLarge; }
+    if (coverArt && result.catalogueSource !== 'spotify') { result.image = coverArt.image; result.imageLarge = coverArt.imageLarge; result.artworkSource = 'other'; }
     hideProcessing();
     showResult(result, 'barcode');
     return;
@@ -1960,7 +1977,7 @@ async function pickRelease(index) {
     spotifyData.mbid = rel.mbid;
     spotifyData.mbTrackCount = rel.trackCount;
     spotifyData.mbTitle = rel.title;
-    if (coverArt) { spotifyData.image = coverArt.image; spotifyData.imageLarge = coverArt.imageLarge; }
+    if (coverArt && spotifyData.catalogueSource !== 'spotify') { spotifyData.image = coverArt.image; spotifyData.imageLarge = coverArt.imageLarge; spotifyData.artworkSource = 'other'; }
     // Override name/artist with the user's pick (more accurate than Spotify's match)
     if (spotifyData.demo) {
       spotifyData.name = rel.title;
@@ -2165,17 +2182,18 @@ async function buildPlaylist() {
       currentResult.playlistUrl = playlistInfo.url;
     }
     // Store the MB title as the canonical name and update the result card
-    if (currentResult.mbTitle) {
+    if (currentResult.mbTitle && currentResult.catalogueSource !== 'spotify' && !isAmbiguousSpotify(currentResult)) {
       currentResult.name = currentResult.mbTitle;
       const titleEl = document.querySelector('#resultAlbum .album-title');
       if (titleEl) titleEl.textContent = currentResult.name;
     }
     // Try to get correct cover art if title changed
-    if (currentResult.mbTitle && currentResult.mbTitle !== currentResult._origName) {
+    if (currentResult.catalogueSource !== 'spotify' && !isAmbiguousSpotify(currentResult) && currentResult.mbTitle && currentResult.mbTitle !== currentResult._origName) {
       const artwork = await fetchCoverArt(currentResult.mbid) || await searchITunesArtwork(currentResult.artist, currentResult.mbTitle);
       if (artwork) {
         currentResult.image = artwork.image;
         currentResult.imageLarge = artwork.imageLarge;
+        currentResult.artworkSource = 'other';
         const artImg = document.querySelector('#resultAlbum .album-art img');
         if (artImg) artImg.src = artwork.image;
       }
@@ -2360,9 +2378,11 @@ async function searchSpotify(artist, title) {
 function formatSpotifyAlbum(album) {
   return {
     name: album.name,
-    artist: album.artists?.[0]?.name || '',
+    artist: (album.artists || []).map(a => a.name).filter(Boolean).join(', '),
     year: album.release_date?.slice(0,4) || '',
     uri: album.uri,
+    catalogueSource: 'spotify',
+    artworkSource: 'spotify',
     image: album.images?.[1]?.url || album.images?.[0]?.url || null,
     imageLarge: album.images?.[0]?.url || null,
     totalTracks: album.total_tracks || 0,
@@ -2797,11 +2817,41 @@ async function playOnDeviceDetail() {
 }
 
 // ─── UI Helpers ───────────────────────────────────────────────────────────────
+// Spotify source provenance is explicit in new records; old mixed records with a
+// Spotify URI cannot safely identify which catalogue supplied the displayed metadata.
+const SPOTIFY_FULL_LOGO = "data:image/svg+xml,%3C%3Fxml%20version%3D%221.0%22%20encoding%3D%22UTF-8%22%3F%3E%3Csvg%20id%3D%22Layer_1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20823.46%20225.25%22%3E%3Cdefs%3E%3Cstyle%3E.cls-1%7Bfill%3A%23fff%3Bstroke-width%3A0px%3B%7D%3C%2Fstyle%3E%3C%2Fdefs%3E%3Cpath%20class%3D%22cls-1%22%20d%3D%22m125.52%2C3.31C65.14.91%2C14.26%2C47.91%2C11.86%2C108.29c-2.4%2C60.38%2C44.61%2C111.26%2C104.98%2C113.66%2C60.38%2C2.4%2C111.26-44.6%2C113.66-104.98C232.89%2C56.59%2C185.89%2C5.7%2C125.52%2C3.31Zm46.18%2C160.28c-1.36%2C2.4-4.01%2C3.6-6.59%2C3.24-.79-.11-1.58-.37-2.32-.79-14.46-8.23-30.22-13.59-46.84-15.93-16.62-2.34-33.25-1.53-49.42%2C2.4-3.51.85-7.04-1.3-7.89-4.81-.85-3.51%2C1.3-7.04%2C4.81-7.89%2C17.78-4.32%2C36.06-5.21%2C54.32-2.64%2C18.26%2C2.57%2C35.58%2C8.46%2C51.49%2C17.51%2C3.13%2C1.79%2C4.23%2C5.77%2C2.45%2C8.91Zm14.38-28.72c-2.23%2C4.12-7.39%2C5.66-11.51%2C3.43-16.92-9.15-35.24-15.16-54.45-17.86-19.21-2.7-38.47-1.97-57.26%2C2.16-1.02.22-2.03.26-3.01.12-3.41-.48-6.33-3.02-7.11-6.59-1.01-4.58%2C1.89-9.11%2C6.47-10.12%2C20.77-4.57%2C42.06-5.38%2C63.28-2.4%2C21.21%2C2.98%2C41.46%2C9.62%2C60.16%2C19.74%2C4.13%2C2.23%2C5.66%2C7.38%2C3.43%2C11.51Zm15.94-32.38c-2.1%2C4.04-6.47%2C6.13-10.73%2C5.53-1.15-.16-2.28-.52-3.37-1.08-19.7-10.25-40.92-17.02-63.07-20.13-22.15-3.11-44.42-2.45-66.18%2C1.97-5.66%2C1.15-11.17-2.51-12.32-8.16-1.15-5.66%2C2.51-11.17%2C8.16-12.32%2C24.1-4.89%2C48.74-5.62%2C73.25-2.18%2C24.51%2C3.44%2C47.99%2C10.94%2C69.81%2C22.29%2C5.12%2C2.66%2C7.11%2C8.97%2C4.45%2C14.09Z%22%2F%3E%3Cpath%20class%3D%22cls-1%22%20d%3D%22m318.54%2C169.81c-18.87%2C0-35.07-6.53-41.84-13.95-.64-.73-.73-1.13-.73-2.02v-22.09c0-1.05.89-1.45%2C1.61-.56%2C8.14%2C10.16%2C25.48%2C18.46%2C39.67%2C18.46%2C11.29%2C0%2C18.87-3.06%2C18.87-13.06%2C0-5.97-2.82-9.84-18.22-14.19l-8.87-2.5c-20.56-5.8-33.06-12.66-33.06-32.33%2C0-17.41%2C16.12-32.73%2C43.05-32.73%2C13.22%2C0%2C26.36%2C4.11%2C33.94%2C9.76.64.48.89.97.89%2C1.85v20.08c0%2C1.37-1.13%2C1.77-2.18.89-6.13-5.08-17.98-11.93-32.01-11.93s-20.64%2C6.29-20.64%2C12.09c0%2C6.13%2C4.27%2C7.82%2C19.51%2C12.34l7.58%2C2.26c23.46%2C7.01%2C33.06%2C16.85%2C33.06%2C33.14%2C0%2C20.96-17.41%2C34.51-40.63%2C34.51Zm164.39-42.09c0-12.82%2C8.87-22.33%2C21.37-22.33s21.28%2C9.51%2C21.28%2C22.33-8.87%2C22.33-21.28%2C22.33-21.37-9.51-21.37-22.33Zm21.28%2C42.09c26.04%2C0%2C44.18-18.62%2C44.18-42.09s-18.14-42.09-44.18-42.09-44.1%2C18.46-44.1%2C42.09%2C17.98%2C42.09%2C44.1%2C42.09Zm157.22-89.01v6.77h-13.71c-.73%2C0-1.13.4-1.13%2C1.13v16.12c0%2C.73.4%2C1.13%2C1.13%2C1.13h13.71v60.79c0%2C.73.4%2C1.13%2C1.13%2C1.13h20.64c.73%2C0%2C1.13-.4%2C1.13-1.13v-60.79h17.66l25.64%2C55.71-13.79%2C30.31c-.4.89.08%2C1.29.89%2C1.29h22.01c.73%2C0%2C1.05-.16%2C1.37-.89l45.55-103.52c.32-.73-.08-1.29-.89-1.29h-20.64c-.73%2C0-1.05.16-1.37.89l-20.8%2C49.99-20.88-49.99c-.32-.73-.64-.89-1.37-.89h-33.38v-5.32c0-8.71%2C5.89-12.74%2C13.46-12.74%2C4.51%2C0%2C9.43%2C2.34%2C12.9%2C4.43.81.48%2C1.37-.08%2C1.05-.81l-7.26-17.33c-.24-.56-.56-.89-1.13-1.21-3.55-1.85-9.35-3.47-15-3.47-17.09%2C0-26.93%2C13.06-26.93%2C29.67Zm-243%2C88.52c20.64%2C0%2C35.47-17.82%2C35.47-41.76s-15-41.44-35.64-41.44c-15.32%2C0-24.19%2C9.35-29.35%2C18.7v-16.12c0-.73-.4-1.13-1.13-1.13h-20.24c-.73%2C0-1.13.4-1.13%2C1.13v103.44c0%2C.73.4%2C1.13%2C1.13%2C1.13h20.24c.73%2C0%2C1.13-.4%2C1.13-1.13v-41.36c5.16%2C9.35%2C13.87%2C18.54%2C29.51%2C18.54Zm172.21-.32c6.77%2C0%2C13.3-1.77%2C17.17-4.03.56-.32.64-.64.64-1.21v-15.32c0-.81-.4-1.05-1.13-.64-2.34%2C1.29-5.4%2C2.34-9.59%2C2.34-6.61%2C0-10.8-3.87-10.8-12.42v-31.77h20.16c.73%2C0%2C1.13-.4%2C1.13-1.13v-16.12c0-.73-.4-1.13-1.13-1.13h-20.16v-21.04c0-.89-.56-1.37-1.37-.73l-36.04%2C28.38c-.48.4-.64.81-.64%2C1.45v9.19c0%2C.73.4%2C1.13%2C1.13%2C1.13h14.03v35.15c0%2C19.03%2C10.96%2C27.9%2C26.61%2C27.9Zm23.3-105.29c0%2C7.26%2C5.64%2C12.74%2C13.38%2C12.74s13.54-5.48%2C13.54-12.74-5.64-12.74-13.54-12.74-13.38%2C5.48-13.38%2C12.74Zm3.14%2C104.17h20.64c.73%2C0%2C1.13-.4%2C1.13-1.13v-78.04c0-.73-.4-1.13-1.13-1.13h-20.64c-.73%2C0-1.13.4-1.13%2C1.13v78.04c0%2C.73.4%2C1.13%2C1.13%2C1.13Zm-228.65-40.47c3.71-12.42%2C12.25-21.93%2C23.86-21.93s18.7%2C8.38%2C18.7%2C22.09-7.66%2C22.25-18.7%2C22.25-20.16-10.64-23.86-22.41Z%22%2F%3E%3Cpath%20class%3D%22cls-1%22%20d%3D%22m810.1%2C92.31c-1.06-1.83-2.53-3.26-4.41-4.3-1.88-1.03-3.98-1.55-6.32-1.55s-4.44.52-6.32%2C1.55c-1.88%2C1.04-3.35%2C2.47-4.41%2C4.3-1.06%2C1.83-1.59%2C3.9-1.59%2C6.21s.53%2C4.34%2C1.59%2C6.17c1.06%2C1.83%2C2.53%2C3.26%2C4.41%2C4.3%2C1.88%2C1.04%2C3.98%2C1.55%2C6.32%2C1.55s4.44-.52%2C6.32-1.55%2C3.35-2.47%2C4.41-4.3c1.06-1.83%2C1.59-3.88%2C1.59-6.17s-.53-4.38-1.59-6.21Zm-1.93%2C11.36c-.86%2C1.52-2.06%2C2.7-3.59%2C3.56-1.53.85-3.27%2C1.28-5.2%2C1.28s-3.72-.43-5.25-1.28c-1.53-.85-2.72-2.04-3.57-3.56-.85-1.51-1.27-3.23-1.27-5.15s.42-3.63%2C1.27-5.13c.85-1.5%2C2.04-2.68%2C3.57-3.53%2C1.53-.85%2C3.28-1.28%2C5.25-1.28s3.67.43%2C5.2%2C1.28c1.53.85%2C2.73%2C2.04%2C3.59%2C3.56.86%2C1.52%2C1.29%2C3.23%2C1.29%2C5.15s-.43%2C3.59-1.29%2C5.11Z%22%2F%3E%3Cpath%20class%3D%22cls-1%22%20d%3D%22m803.56%2C98.29c.82-.6%2C1.23-1.4%2C1.23-2.39s-.4-1.83-1.2-2.43c-.8-.6-1.96-.9-3.48-.9h-5.36v11.2h2.59v-4.45h1.41l3.41%2C4.45h3.18l-3.73-4.72c.79-.15%2C1.46-.4%2C1.96-.77Zm-3.86-.99h-2.36v-2.74h2.45c.73%2C0%2C1.29.11%2C1.68.34.39.23.59.58.59%2C1.06%2C0%2C.45-.21.79-.61%2C1.01-.41.23-.99.34-1.75.34Z%22%2F%3E%3C%2Fsvg%3E";
+function spotifyContentURL(uri) {
+  const m = /^spotify:(album|track|playlist):([A-Za-z0-9]{22})$/.exec(uri || '');
+  return m && m[0] === uri ? 'https://open.spotify.com/' + m[1] + '/' + m[2] : null;
+}
+function isAmbiguousSpotify(a) {
+  return a.catalogueSource !== 'other' && a.catalogueSource !== 'spotify' && !!a.uri;
+}
+function displayAlbum(a) {
+  const link = spotifyContentURL(a.uri);
+  const spotify = a.catalogueSource === 'spotify';
+  const ambiguous = isAmbiguousSpotify(a) || (spotify && !link);
+  const suspect = url => /^https?:\/\/(?:[^/]+\.)?(?:scdn\.co|spotifycdn\.com)\//i.test(url || '');
+  const visibleArt = url => ambiguous || !url ? null :
+    spotify ? (a.artworkSource === 'spotify' ? url : null) :
+    (a.artworkSource === 'spotify' || suspect(url) ? null : url);
+  return { name: ambiguous ? 'Saved release (rescan to confirm catalogue)' : a.name,
+    artist: ambiguous ? '' : a.artist, year: ambiguous ? '' : a.year,
+    image: visibleArt(a.image), imageLarge: visibleArt(a.imageLarge),
+    attribution: (spotify || ambiguous) ? link : null };
+}
+function spotifyAttribution(url) {
+  if (!url) return '';
+  return '<a class="spotify-content-link" href="' + url + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="Open Spotify"><img src="' + SPOTIFY_FULL_LOGO + '" alt="Open Spotify"></a>';
+}
+
 let lastScannedBarcode = null;
 let lastScannedTime = 0;
 
 async function showResult(data, source) {
   currentResult = data;
+  if (!data.catalogueSource && !data.uri) data.catalogueSource = 'other';
+  const shown = displayAlbum(data);
   scannerPaused = true;
   stopScanning();
 
@@ -2811,11 +2861,12 @@ async function showResult(data, source) {
 
   setStatus('active', 'Album found!');
   document.getElementById('resultAlbum').innerHTML = `
-    <div class="album-art">${data.image ? `<img src="${data.image}" alt="cover">` : `<div class="album-art-placeholder">&#127935;</div>`}</div>
+    <div class="album-art">${shown.image ? `<img src="${escHtml(shown.image)}" alt="cover">` : `<div class="album-art-placeholder">&#127935;</div>`}</div>
     <div class="album-info">
-      <div class="album-title">${escHtml(data.name)}</div>
-      <div class="album-artist">${escHtml(data.artist)}</div>
-      ${data.year ? `<div class="album-year">${data.year}</div>` : ''}
+      <div class="album-title">${escHtml(shown.name)}</div>
+      <div class="album-artist">${escHtml(shown.artist)}</div>
+      ${shown.year ? `<div class="album-year">${escHtml(shown.year)}</div>` : ''}
+      ${spotifyAttribution(shown.attribution)}
     </div>`;
   document.getElementById('resultCard').classList.add('show');
 
@@ -2836,10 +2887,10 @@ async function showResult(data, source) {
     Math.abs(data.mbTrackCount - data.totalTracks) > 1;
   const titleMismatch = data.mbTitle && data.name &&
     data.mbTitle.toLowerCase() !== data.name.toLowerCase();
-  if (hasMismatch || titleMismatch) {
+  if (shown.name === data.name && !isAmbiguousSpotify(data) && (hasMismatch || titleMismatch)) {
     let msg = '';
-    if (titleMismatch) msg = `Your disc: "${data.mbTitle}" — Spotify matched: "${data.name}"`;
-    if (hasMismatch) msg += (msg ? '. ' : '') + `Track count: ${data.mbTrackCount} vs ${data.totalTracks} on Spotify`;
+    if (titleMismatch) msg = `Your disc: "${data.mbTitle}" — streaming match: "${shown.name}"`;
+    if (hasMismatch) msg += (msg ? '. ' : '') + `Track count: ${data.mbTrackCount} vs ${data.totalTracks} streaming`;
     document.getElementById('mismatchText').textContent = msg;
     mismatchEl.style.display = '';
   } else {
@@ -2959,13 +3010,15 @@ function escHtml(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').
 // ─── Album Detail Panel ──────────────────────────────────────────────────────
 function openAlbumDetail(album) {
   detailAlbum = album;
-  document.getElementById('detailHeaderTitle').textContent = album.name || 'Album';
-  document.getElementById('detailArt').innerHTML = album.image
-    ? `<img src="${album.imageLarge || album.image}" alt="cover">`
+  const shown = displayAlbum(album);
+  document.getElementById('detailHeaderTitle').textContent = 'Album';
+  document.getElementById('detailArt').innerHTML = (shown.imageLarge || shown.image)
+    ? `<img src="${escHtml(shown.imageLarge || shown.image)}" alt="cover">`
     : '';
-  document.getElementById('detailTitle').textContent = album.name || '';
-  document.getElementById('detailArtist').textContent = album.artist || '';
-  document.getElementById('detailYear').textContent = album.year || '';
+  document.getElementById('detailTitle').textContent = shown.name || '';
+  document.getElementById('detailArtist').textContent = shown.artist || '';
+  document.getElementById('detailYear').textContent = shown.year || '';
+  document.getElementById('detailSpotifyAttribution').innerHTML = spotifyAttribution(shown.attribution);
   document.getElementById('trackListContent').innerHTML = '<div class="track-loading">Loading tracks...</div>';
 
   // Reset play button
@@ -3011,14 +3064,14 @@ function renderMatchedTracks(tracks) {
     const cls = t.found ? '' : ' unavailable';
     const num = t.position || (i + 1);
     const artistHtml = t.artist ? `<div class="track-artist">${escHtml(t.artist)}</div>` : '';
+    const spotifyTrackLink = spotifyContentURL(t.spotifyUri);
     html += `<div class="track-item${cls}">
       <span class="track-num">${num}</span>
-      <span class="track-name">${escHtml(t.title)}${artistHtml}</span>
+      <span class="track-name">${escHtml(t.title)}${artistHtml}${spotifyTrackLink ? '<div class="track-artist">Spotify match</div>' + spotifyAttribution(spotifyTrackLink) : ''}</span>
       <span class="track-duration">${t.found ? '&#10003;' : '&#10007;'}</span>
     </div>`;
   });
-  const found = tracks.filter(t => t.found).length;
-  html = `<div style="font-size:11px;color:var(--text-3);margin-bottom:8px">${found}/${tracks.length} tracks available on Spotify</div>` + html;
+
   document.getElementById('trackListContent').innerHTML = html;
 }
 
@@ -3072,12 +3125,14 @@ async function fetchTracks(uri) {
 
     let html = '';
     tracks.forEach(t => {
+      const trackLink = spotifyContentURL(t.uri || ('spotify:track:' + (t.id || '')));
+      if (!trackLink) return; // Never show Spotify metadata without its exact content link.
       const mins = Math.floor(t.duration_ms / 60000);
       const secs = Math.floor((t.duration_ms % 60000) / 1000);
       const dur = `${mins}:${secs.toString().padStart(2, '0')}`;
       html += `<div class="track-item">
         <span class="track-num">${t.track_number}</span>
-        <span class="track-name">${escHtml(t.name)}</span>
+        <span class="track-name">${escHtml(t.name)}${spotifyAttribution(trackLink)}</span>
         <span class="track-duration">${dur}</span>
       </div>`;
     });
@@ -3109,6 +3164,8 @@ function addToLibrary(data, source) {
     artist: data.artist || '',
     year: data.year || '',
     uri: data.uri || null,
+    catalogueSource: data.catalogueSource || (!data.uri ? 'other' : null),
+    artworkSource: data.artworkSource || null,
     image: data.image || null,
     imageLarge: data.imageLarge || null,
     totalTracks: data.totalTracks || null,
@@ -3247,14 +3304,16 @@ function renderLibrary() {
 
   let html = '';
   page.forEach((item, i) => {
+    const shown = displayAlbum(item);
     const date = new Date(item.scannedAt);
     const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     html += `<div class="library-item" onclick="openAlbumDetailFiltered(${i})">
-      <div class="library-item-art">${item.image ? `<img src="${item.image}" alt="">` : ''}</div>
+      <div class="library-item-art">${shown.image ? `<img src="${escHtml(shown.image)}" alt="">` : ''}</div>
       <div class="library-item-info">
-        <div class="library-item-title">${escHtml(item.name)}</div>
-        <div class="library-item-artist">${escHtml(item.artist)}</div>
-        <div class="library-item-meta">${item.year ? item.year + ' &middot; ' : ''}${dateStr}</div>
+        <div class="library-item-title">${escHtml(shown.name)}</div>
+        <div class="library-item-artist">${escHtml(shown.artist)}</div>
+        <div class="library-item-meta">${shown.year ? escHtml(shown.year) + ' &middot; ' : ''}${dateStr}</div>
+        ${spotifyAttribution(shown.attribution)}
       </div>
     </div>`;
   });

@@ -90,12 +90,13 @@ private fun EmptyState(title: String, body: String) {
 @Composable
 private fun AlbumRow(album: AlbumResult, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        CoverArt(album.image, Modifier.size(52.dp), 6.dp)
+        CoverArt(album.displayArt(album.image), Modifier.size(52.dp), 4.dp)
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(album.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(album.artist, album.year).filter { it.isNotEmpty() }.joinToString(" · "),
+            Text(album.displayName, fontWeight = FontWeight.SemiBold)
+            Text(listOf(album.displayArtist, album.displayYear).filter { it.isNotEmpty() }.joinToString(" · "),
                 color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+            album.spotifyAttributionURL?.let { SpotifyAttribution(it) }
         }
     }
 }
@@ -218,9 +219,10 @@ fun LibraryScreen(vm: AppViewModel, onBack: () -> Unit) {
             ) {
                 items(filtered, key = { it.libraryKey }) { a ->
                     Column(Modifier.clickable { vm.push(Screen.LibraryAlbum(a.libraryKey)) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CoverArt(a.image)
-                        Text(a.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        Text(a.artist, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        CoverArt(a.displayArt(a.image), cornerRadius = 4.dp)
+                        Text(a.displayName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text(a.displayArtist, color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                         a.spotifyAttributionURL?.let { SpotifyAttribution(it) }
                     }
                 }
             }
