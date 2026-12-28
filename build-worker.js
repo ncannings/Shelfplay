@@ -13,7 +13,8 @@ const appHtml = fs.readFileSync('index.html', 'utf8');
 const operatorMatch = appHtml.match(/const OPERATOR_NAME = '([^']*)'/);
 const OPERATOR_NAME = process.env.SHELFPLAY_OPERATOR_NAME || (operatorMatch && operatorMatch[1]) || '';
 const CONTACT_EMAIL = process.env.SHELFPLAY_CONTACT_EMAIL || '';
-const APP_STORE_URL = process.env.SHELFPLAY_APP_STORE_URL || '';
+// Public ShelfPlay listing; self-hosted deployments may override this URL.
+const APP_STORE_URL = process.env.SHELFPLAY_APP_STORE_URL || 'https://apps.apple.com/gb/app/shelfplay/id6832543052';
 
 function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

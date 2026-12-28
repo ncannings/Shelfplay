@@ -36,7 +36,7 @@ All via `npx wrangler secret put NAME`:
 ## Config (blank in repo, injected at deploy)
 In `index.html` head: `GA_ID` variable
 In `index.html` script: `GA_MEASUREMENT_ID`, `OPERATOR_NAME`, `PRIVACY_URL`, `TERMS_URL` (privacy/terms default to `/privacy`, `/terms`)
-Site pages read `OPERATOR_NAME` from `index.html`; deploy.sh may also export `SHELFPLAY_CONTACT_EMAIL` and `SHELFPLAY_APP_STORE_URL` (App Store badge shows "Coming soon" until set)
+Site pages read `OPERATOR_NAME` from `index.html`; deploy.sh may also export `SHELFPLAY_CONTACT_EMAIL` and `SHELFPLAY_APP_STORE_URL` (App Store badge links to the public ShelfPlay listing by default; override the URL when needed)
 
 ## Security Rules
 - NEVER commit credentials, API keys, account IDs, or personal info

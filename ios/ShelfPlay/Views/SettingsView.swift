@@ -68,7 +68,7 @@ struct SettingsView: View {
                     if spotifyAvailable {
                         Text("Connect to play on Spotify speakers (Premium) and build playlists from your disc’s exact tracklist. Your Spotify app needs the redirect URI \(AppConfig.spotifyRedirectURI).")
                     } else {
-                        Text("Playing on Spotify speakers and building playlists needs a Spotify connection. Spotify only allows a few invited accounts until an app reaches 250,000 monthly users, so for now it’s invite-only. Apple Music works fully.")
+                        Text("Direct Spotify playback and playlist building are currently limited to invited accounts. Opening albums in the Spotify app still works.")
                     }
                 }
                 .task { if model.spotifyAuth.isConnected { await model.refreshSpotifyDevices() } }

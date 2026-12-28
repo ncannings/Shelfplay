@@ -41,7 +41,7 @@ final class SpotifyAuth {
             case .stateLost: "Login state lost — try again."
             case .denied(let r): "Spotify login denied: \(r)"
             case .exchange(let m): "Spotify login failed: \(m)"
-            case .notInvited: "This Spotify account isn’t enabled for ShelfPlay. Spotify limits speaker control to a few invited accounts until an app reaches 250,000 monthly users. Opening albums in Spotify still works."
+            case .notInvited: "Direct Spotify playback and playlist building are currently limited to invited accounts. Opening albums in the Spotify app still works."
             }
         }
     }

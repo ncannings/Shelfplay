@@ -54,7 +54,7 @@ YOUR SHELF
 FREE, NO ACCOUNT
 No sign-up, no ads, no tracking.
 
-About Spotify: Spotify lets apps in development connect only five Spotify accounts. Direct playback to Spotify speakers and playlist building will open to everyone once ShelfPlay reaches the 250,000 monthly users Spotify requires. Opening albums in Spotify works for everyone today.
+About Spotify: Open albums in the Spotify app today, without connecting your account to ShelfPlay. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. Wider access is subject to Spotify's approval.
 
 ## What's New (1.0)
 
