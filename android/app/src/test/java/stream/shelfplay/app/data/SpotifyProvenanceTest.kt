@@ -42,8 +42,11 @@ class SpotifyProvenanceTest {
     }
 
     @Test fun malformedSharedLinkIsDropped() {
-        val bad = decodeAlbums("""[{"name":"X","artist":"Y","uri":"https://evil.test/","catalogueSource":"other"}]""").single()
-        assertNull(bad.spotifyURI)
+        val bad = decodeAlbums("""[{"name":"X","artist":"Y","uri":"https://evil.test/","catalogueSource":"other",
+            "appleMusicUrl":"https://music.apple.com@evil.test/","playlistUri":"https://evil.test/","playlistUrl":"https://evil.test/open.spotify.com"}]""").single()
+        assertEquals(listOf(null, null, null, null), listOf(bad.spotifyURI, bad.appleMusicURL, bad.playlistURI, bad.playlistURL))
+        val apple = "https://music.apple.com/gb/album/x/1?uo=4"
+        assertEquals(apple, decodeAlbums("""[{"name":"X","artist":"Y","appleMusicUrl":"$apple"}]""").single().appleMusicURL)
     }
 
     @Test fun version1AppleMusicRecordStaysVisibleOnceLinkedToSpotify() {

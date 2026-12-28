@@ -16,12 +16,24 @@ val json = Json {
     coerceInputValues = true
 }
 
+private fun isLinkTo(url: String, vararg hosts: String): Boolean =
+    runCatching { java.net.URI(url) }.getOrNull()?.let {
+        it.scheme.equals("https", ignoreCase = true) && it.userInfo == null && it.host?.lowercase() in hosts
+    } ?: false
+
 /** Decodes a JSON array of albums, skipping malformed entries rather than losing the whole list. */
 fun decodeAlbums(text: String): List<AlbumResult> =
     runCatching { json.parseToJsonElement(text) as kotlinx.serialization.json.JsonArray }.getOrNull()
         ?.mapNotNull { runCatching { json.decodeFromJsonElement(AlbumResult.serializer(), it) }.getOrNull() }
-        // Family records come from other devices, and this URI gets opened: keep only real Spotify links.
-        ?.map { if (it.spotifyURI != null && spotifyContentURL(it.spotifyURI) == null) it.copy(spotifyURI = null) else it }
+        // Family records come from other devices, and these links get opened: keep only the real services.
+        ?.map {
+            it.copy(
+                spotifyURI = it.spotifyURI?.takeIf { u -> spotifyContentURL(u) != null },
+                playlistURI = it.playlistURI?.takeIf { u -> spotifyContentURL(u) != null },
+                playlistURL = it.playlistURL?.takeIf { u -> isLinkTo(u, "open.spotify.com") },
+                appleMusicURL = it.appleMusicURL?.takeIf { u -> isLinkTo(u, "music.apple.com", "geo.music.apple.com", "itunes.apple.com") },
+            )
+        }
         // Records without a Spotify URI can't hold Spotify metadata. Record that now, so linking one
         // to Spotify later doesn't make its own title and cover look ambiguous.
         ?.map { if (it.catalogueSource == null && it.spotifyURI == null) it.copy(catalogueSource = "other") else it }

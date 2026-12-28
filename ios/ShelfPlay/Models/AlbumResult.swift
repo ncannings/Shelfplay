@@ -76,6 +76,12 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         return URL(string: "https://open.spotify.com/\(p[1])/\(p[2])")
     }
 
+    private static func link(_ string: String?, hosts: Set<String>) -> String? {
+        guard let string, let u = URL(string: string), u.scheme?.lowercased() == "https",
+              u.user == nil, let host = u.host?.lowercased(), hosts.contains(host) else { return nil }
+        return string
+    }
+
     var hasAmbiguousSpotifyMetadata: Bool {
         (catalogueSource != "other" && catalogueSource != "spotify" && spotifyURI != nil) ||
         (catalogueSource == "spotify" && Self.spotifyContentURL(spotifyURI) == nil)
@@ -189,7 +195,8 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         // linking one to Spotify later doesn't make its own title and cover look ambiguous.
         if catalogueSource == nil, spotifyURI == nil { catalogueSource = "other" }
         appleMusicID = try? c.decodeIfPresent(String.self, forKey: .appleMusicID)
-        appleMusicURL = try? c.decodeIfPresent(String.self, forKey: .appleMusicURL)
+        appleMusicURL = Self.link(try? c.decodeIfPresent(String.self, forKey: .appleMusicURL),
+                                  hosts: ["music.apple.com", "geo.music.apple.com", "itunes.apple.com"])
         image = (try? c.decodeIfPresent(String.self, forKey: .image)).flatMap { $0.flatMap(URL.init(string:)) }
         imageLarge = (try? c.decodeIfPresent(String.self, forKey: .imageLarge)).flatMap { $0.flatMap(URL.init(string:)) }
         totalTracks = try? c.decodeIfPresent(Int.self, forKey: .totalTracks)
@@ -201,7 +208,8 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         trackURIs = try? c.decodeIfPresent([String].self, forKey: .trackURIs)
         playlistID = try? c.decodeIfPresent(String.self, forKey: .playlistID)
         playlistURI = try? c.decodeIfPresent(String.self, forKey: .playlistURI)
-        playlistURL = try? c.decodeIfPresent(String.self, forKey: .playlistURL)
+        if Self.spotifyContentURL(playlistURI) == nil { playlistURI = nil }
+        playlistURL = Self.link(try? c.decodeIfPresent(String.self, forKey: .playlistURL), hosts: ["open.spotify.com"])
         source = (try? c.decodeIfPresent(ScanSource.self, forKey: .source)) ?? .barcode
         if let s = try? c.decodeIfPresent(String.self, forKey: .scannedAt),
            let d = ISO8601DateFormatter.withFractional.date(from: s) ?? ISO8601DateFormatter().date(from: s) {
