@@ -149,6 +149,14 @@
         const cloudByUri = new Map(cloudLib.map(a => [a.uri, a]));
         const displayFields = ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource'];
         const incoming = Array.isArray(library_data) ? library_data : [];
+        // Only a well-formed confirmed record may replace what the family already has.
+        const text = v => v == null || (typeof v === 'string' && v.length <= 500);
+        const image = (u, spotify) => u == null || (typeof u === 'string' && u.length <= 1000 && /^https:\/\//i.test(u) &&
+          (!spotify || /^https:\/\/(?:[^/@]+\.)?(?:scdn\.co|spotifycdn\.com)\//i.test(u)));
+        const confirmed = a => ['spotify', 'other'].includes(a.catalogueSource) &&
+          /^spotify:album:[A-Za-z0-9]{22}$/.test(a.uri) && ['name', 'artist', 'year'].every(f => text(a[f])) &&
+          [a.image, a.imageLarge].every(u => image(u, a.artworkSource === 'spotify')) &&
+          (a.totalTracks == null || Number.isInteger(a.totalTracks));
         let added = 0;
         for (const album of incoming) {
           if (!album || !album.uri) continue;
@@ -157,7 +165,7 @@
             cloudLib.push(album);
             cloudByUri.set(album.uri, album);
             added++;
-          } else if (!known.catalogueSource && ['spotify', 'other'].includes(album.catalogueSource)) {
+          } else if (!known.catalogueSource && confirmed(album)) {
             // A member rescanned a legacy record: share its confirmed source with the family.
             // Copy as a set, so names and artwork never mix catalogues.
             for (const f of displayFields) known[f] = album[f] ?? null;

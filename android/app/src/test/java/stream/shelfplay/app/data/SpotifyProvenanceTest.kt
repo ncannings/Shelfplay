@@ -41,6 +41,11 @@ class SpotifyProvenanceTest {
         assertEquals("Synthetic Album", fresh.merge(legacy).displayName)
     }
 
+    @Test fun malformedSharedLinkIsDropped() {
+        val bad = decodeAlbums("""[{"name":"X","artist":"Y","uri":"https://evil.test/","catalogueSource":"other"}]""").single()
+        assertNull(bad.spotifyURI)
+    }
+
     @Test fun version1AppleMusicRecordStaysVisibleOnceLinkedToSpotify() {
         val cover = "https://is1-ssl.mzstatic.com/x.jpg"
         val old = decodeAlbums("""[{"name":"Independent","artist":"Artist","appleMusicId":"1","image":"$cover"}]""").single()

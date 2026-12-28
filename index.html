@@ -2826,6 +2826,15 @@ function spotifyContentURL(uri) {
 function isAmbiguousSpotify(a) {
   return a.catalogueSource !== 'other' && a.catalogueSource !== 'spotify' && !!a.uri;
 }
+// Family records come from other people's devices: check them before they replace local details.
+function isValidShared(a) {
+  const text = v => v == null || (typeof v === 'string' && v.length <= 500);
+  const image = u => u == null || (typeof u === 'string' && u.length <= 1000 && /^https:\/\//i.test(u) &&
+    (a.artworkSource !== 'spotify' || /^https:\/\/(?:[^/@]+\.)?(?:scdn\.co|spotifycdn\.com)\//i.test(u)));
+  return ['spotify', 'other'].includes(a.catalogueSource) && !!spotifyContentURL(a.uri) &&
+    ['name', 'artist', 'year'].every(f => text(a[f])) && image(a.image) && image(a.imageLarge) &&
+    (a.totalTracks == null || Number.isInteger(a.totalTracks));
+}
 function displayAlbum(a) {
   const link = spotifyContentURL(a.uri);
   const spotify = a.catalogueSource === 'spotify';
@@ -3004,7 +3013,7 @@ function showToast(msg) {
   setTimeout(() => t.classList.remove('show'), 2800);
 }
 
-function escHtml(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escHtml(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 // ─── Album Detail Panel ──────────────────────────────────────────────────────
 function openAlbumDetail(album) {
@@ -3061,7 +3070,7 @@ function renderMatchedTracks(tracks) {
   let html = '';
   tracks.forEach((t, i) => {
     const cls = t.found ? '' : ' unavailable';
-    const num = t.position || (i + 1);
+    const num = Number.isInteger(t.position) ? t.position : i + 1; // shared family data: never trust as HTML
     const artistHtml = t.artist ? `<div class="track-artist">${escHtml(t.artist)}</div>` : '';
     const spotifyTrackLink = spotifyContentURL(t.spotifyUri);
     html += `<div class="track-item${cls}">
@@ -3494,7 +3503,7 @@ async function loadCloudLibrary() {
       if (idx !== undefined) {
         const before = JSON.stringify(localLib[idx]);
         // A family member has rescanned this legacy record: take the confirmed details as a set
-        if (isAmbiguousSpotify(localLib[idx]) && item.catalogueSource && !isAmbiguousSpotify(item)) {
+        if (isAmbiguousSpotify(localLib[idx]) && isValidShared(item)) {
           ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource']
             .forEach(f => { localLib[idx][f] = item[f] ?? null; });
         }

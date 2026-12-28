@@ -70,5 +70,24 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
   assert.equal(cloud.length, 1);
   assert.equal(cloud[0].catalogueSource, "spotify");
   assert.equal(cloud[0].name, "Synthetic Album");
+
+  // Malformed shared records can't replace a legacy record, in the cloud or on a device.
+  for (const bad of [{ name: { x: 1 } }, { totalTracks: "<b>" }, { image: "javascript:alert(1)" }, { image: "https://evil.test/scdn.co/x" }, { catalogueSource: "mystery" }]) {
+    kv.clear();
+    await device([legacy]).syncLibraryToCloud();
+    await device([{ ...fresh, id: uri, ...bad }]).syncLibraryToCloud();
+    assert.equal(JSON.parse(kv.get("family:TESTCODE"))[0].name, legacy.name, JSON.stringify(bad));
+    kv.set("family:TESTCODE", JSON.stringify([{ ...fresh, id: uri, ...bad }]));
+    const dave = device([legacy]);
+    await dave.loadCloudLibrary();
+    assert.equal(dave.getLibrary()[0].name, legacy.name, JSON.stringify(bad));
+  }
+
+  // Track numbers from shared records are never written out as HTML.
+  const els = { trackListContent: {} };
+  const view = vm.createContext({ document: { getElementById: i => els[i] } });
+  vm.runInContext(between("const SPOTIFY_FULL_LOGO =", "let lastScannedBarcode") + html.match(/^function escHtml.*$/m)[0] + "\n" +
+    between("function renderMatchedTracks(", "\nfunction closeDetail") + "\nrenderMatchedTracks([{ title: '<i>t</i>', position: '<img src=x onerror=alert(1)>', found: true }]);", view);
+  assert.ok(!/<img src=x|<i>/.test(els.trackListContent.innerHTML));
   console.log("Family sync tests passed (in-memory KV, no network).");
 })().catch(e => { console.error(e); process.exit(1); });

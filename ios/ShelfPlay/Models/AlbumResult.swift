@@ -181,6 +181,8 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         artist = (try? c.decode(String.self, forKey: .artist)) ?? ""
         year = (try? c.decode(String.self, forKey: .year)) ?? ""
         spotifyURI = try? c.decodeIfPresent(String.self, forKey: .spotifyURI)
+        // Family records come from other devices, and this URI gets opened: keep only real Spotify links.
+        if Self.spotifyContentURL(spotifyURI) == nil { spotifyURI = nil }
         catalogueSource = try? c.decodeIfPresent(String.self, forKey: .catalogueSource)
         artworkSource = try? c.decodeIfPresent(String.self, forKey: .artworkSource)
         // Version 1.0 records without a Spotify URI can't hold Spotify metadata. Record that now, so
