@@ -27,13 +27,13 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 20) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 20) {
                     ForEach(filtered) { item in
                         let album = item.result
                         VStack(alignment: .leading) {
                         NavigationLink(value: item.key) {
                             VStack(alignment: .leading, spacing: 6) {
-                                CoverArt(url: album.displayArt(album.image), cornerRadius: 4)
+                                CoverArt(url: album.displayArt(album.image))
                                 Text(album.displayName).font(.subheadline.weight(.semibold))
                                 Text(album.displayArtist).font(.caption).foregroundStyle(Theme.textSecondary)
                             }

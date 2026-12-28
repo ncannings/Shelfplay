@@ -56,6 +56,10 @@ No sign-up, no ads, no tracking.
 
 About Spotify: Open albums in the Spotify app today, without connecting your account to ShelfPlay. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. Wider access is subject to Spotify's approval.
 
+## What's New (1.0.1)
+
+Updated artwork presentation and improved source attribution for linked music metadata. Clarified the availability of Spotify features.
+
 ## What's New (1.0)
 
 The first release of ShelfPlay for iPhone.

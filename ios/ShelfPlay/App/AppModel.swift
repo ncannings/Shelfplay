@@ -274,7 +274,7 @@ final class AppModel {
             switch service {
             case .appleMusic:
                 try await appleMusic.play(album)
-                status = "Playing \(album.name)"
+                status = "Playing on Apple Music"
             case .spotify:
                 guard spotify.isConnected, !settings.spotifyDeviceID.isEmpty else {
                     await openInSpotify(album)

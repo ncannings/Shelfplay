@@ -20,6 +20,9 @@ val json = Json {
 fun decodeAlbums(text: String): List<AlbumResult> =
     runCatching { json.parseToJsonElement(text) as kotlinx.serialization.json.JsonArray }.getOrNull()
         ?.mapNotNull { runCatching { json.decodeFromJsonElement(AlbumResult.serializer(), it) }.getOrNull() }
+        // Records without a Spotify URI can't hold Spotify metadata. Record that now, so linking one
+        // to Spotify later doesn't make its own title and cover look ambiguous.
+        ?.map { if (it.catalogueSource == null && it.spotifyURI == null) it.copy(catalogueSource = "other") else it }
         ?: emptyList()
 
 object Http {

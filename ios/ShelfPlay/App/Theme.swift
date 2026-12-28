@@ -22,8 +22,6 @@ struct Wordmark: View {
 
 struct CoverArt: View {
     let url: URL?
-    var cornerRadius: CGFloat = 10
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         AsyncImage(url: url) { phase in
@@ -40,7 +38,7 @@ struct CoverArt: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: sizeClass == .regular ? 8 : 4, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: UIDevice.current.userInterfaceIdiom == .pad ? 8 : 4, style: .continuous))
     }
 }
 

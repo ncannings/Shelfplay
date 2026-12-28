@@ -119,6 +119,18 @@ struct AlbumResult: Codable, Hashable, Identifiable {
 
     /// Fill gaps in self from another result describing the same album.
     mutating func merge(_ other: AlbumResult) {
+        // A confirmed copy (rescan or family member) replaces withheld legacy details as a set.
+        if hasAmbiguousSpotifyMetadata, other.catalogueSource != nil, !other.hasAmbiguousSpotifyMetadata {
+            name = other.name
+            artist = other.artist
+            year = other.year
+            image = other.image
+            imageLarge = other.imageLarge
+            totalTracks = other.totalTracks
+            catalogueSource = other.catalogueSource
+            artworkSource = other.artworkSource
+            spotifyURI = other.spotifyURI ?? spotifyURI
+        }
         spotifyURI = spotifyURI ?? other.spotifyURI
         appleMusicID = appleMusicID ?? other.appleMusicID
         appleMusicURL = appleMusicURL ?? other.appleMusicURL
@@ -171,6 +183,9 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         spotifyURI = try? c.decodeIfPresent(String.self, forKey: .spotifyURI)
         catalogueSource = try? c.decodeIfPresent(String.self, forKey: .catalogueSource)
         artworkSource = try? c.decodeIfPresent(String.self, forKey: .artworkSource)
+        // Version 1.0 records without a Spotify URI can't hold Spotify metadata. Record that now, so
+        // linking one to Spotify later doesn't make its own title and cover look ambiguous.
+        if catalogueSource == nil, spotifyURI == nil { catalogueSource = "other" }
         appleMusicID = try? c.decodeIfPresent(String.self, forKey: .appleMusicID)
         appleMusicURL = try? c.decodeIfPresent(String.self, forKey: .appleMusicURL)
         image = (try? c.decodeIfPresent(String.self, forKey: .image)).flatMap { $0.flatMap(URL.init(string:)) }

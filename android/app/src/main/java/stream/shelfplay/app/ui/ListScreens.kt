@@ -90,7 +90,7 @@ private fun EmptyState(title: String, body: String) {
 @Composable
 private fun AlbumRow(album: AlbumResult, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        CoverArt(album.displayArt(album.image), Modifier.size(52.dp), 4.dp)
+        CoverArt(album.displayArt(album.image), Modifier.size(52.dp))
         Spacer(Modifier.width(12.dp))
         Column {
             Text(album.displayName, fontWeight = FontWeight.SemiBold)
@@ -219,10 +219,10 @@ fun LibraryScreen(vm: AppViewModel, onBack: () -> Unit) {
             ) {
                 items(filtered, key = { it.libraryKey }) { a ->
                     Column(Modifier.clickable { vm.push(Screen.LibraryAlbum(a.libraryKey)) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CoverArt(a.displayArt(a.image), cornerRadius = 4.dp)
+                        CoverArt(a.displayArt(a.image))
                         Text(a.displayName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         Text(a.displayArtist, color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall)
-                         a.spotifyAttributionURL?.let { SpotifyAttribution(it) }
+                        a.spotifyAttributionURL?.let { SpotifyAttribution(it) }
                     }
                 }
             }

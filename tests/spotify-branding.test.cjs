@@ -39,5 +39,6 @@ assert.equal(spotifyAttribution(null),"");
 assert.ok(html.lastIndexOf("object-fit: contain") > html.lastIndexOf(".library-item-art img { width:"));
 assert.ok(html.includes(".album-art, .detail-art, .library-item-art { border-radius: 4px; }"));
 assert.ok(html.includes(".album-art, .detail-art, .library-item-art { border-radius: 8px; }"));
+assert.match(html, /\.detail-art \{[^}]*aspect-ratio: 1\/1;[^}]*flex-shrink: 0;/);
 for(const required of ["displayAlbum(data)","displayAlbum(album)","displayAlbum(item)","spotifyAttribution(trackLink)","catalogueSource: data.catalogueSource"]) assert.ok(html.includes(required),required);
 console.log("Synthetic Spotify branding tests passed (no network or actual artwork).");

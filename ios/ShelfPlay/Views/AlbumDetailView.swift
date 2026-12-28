@@ -63,7 +63,7 @@ struct AlbumDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CoverArt(url: album.displayArt(album.imageLarge ?? album.image), cornerRadius: 4)
+            CoverArt(url: album.displayArt(album.imageLarge ?? album.image))
                 .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                 .frame(maxWidth: 320)
                 .frame(maxWidth: .infinity)
@@ -211,12 +211,12 @@ struct AlbumDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Not this one?").font(.headline)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(presentation.alternatives) { alt in
                         VStack(alignment: .leading) {
                         Button { model.replace(album, with: alt, in: presentation) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                CoverArt(url: alt.displayArt(alt.image), cornerRadius: 4).frame(width: 110)
+                                CoverArt(url: alt.displayArt(alt.image)).frame(width: 110)
                                 Text(alt.displayName).font(.caption.weight(.semibold))
                                 Text(alt.displayArtist).font(.caption2).foregroundStyle(Theme.textSecondary)
                             }
@@ -337,7 +337,7 @@ struct SearchSheet: View {
                         model.choose(a)
                     } label: {
                         HStack(spacing: 12) {
-                            CoverArt(url: album.displayArt(album.image), cornerRadius: 4).frame(width: 52)
+                            CoverArt(url: album.displayArt(album.image)).frame(width: 52)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(album.displayName).font(.subheadline.weight(.semibold))
                                 Text([album.displayArtist, album.displayYear].filter { !$0.isEmpty }.joined(separator: " · "))

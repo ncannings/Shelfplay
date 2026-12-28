@@ -146,14 +146,21 @@
         let cloudLib = [];
         try { cloudLib = JSON.parse(existing || '[]'); } catch(e) {}
 
-        const cloudUris = new Set(cloudLib.map(a => a.uri));
+        const cloudByUri = new Map(cloudLib.map(a => [a.uri, a]));
+        const displayFields = ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource'];
         const incoming = Array.isArray(library_data) ? library_data : [];
         let added = 0;
         for (const album of incoming) {
-          if (album.uri && !cloudUris.has(album.uri)) {
+          if (!album || !album.uri) continue;
+          const known = cloudByUri.get(album.uri);
+          if (!known) {
             cloudLib.push(album);
-            cloudUris.add(album.uri);
+            cloudByUri.set(album.uri, album);
             added++;
+          } else if (!known.catalogueSource && ['spotify', 'other'].includes(album.catalogueSource)) {
+            // A member rescanned a legacy record: share its confirmed source with the family.
+            // Copy as a set, so names and artwork never mix catalogues.
+            for (const f of displayFields) known[f] = album[f] ?? null;
           }
         }
 

@@ -634,6 +634,7 @@
 
   .detail-art {
     width: 100%; aspect-ratio: 1/1;
+    flex-shrink: 0; /* keep the box square so the artwork fills it and its corners are rounded */
     background: var(--surface-2);
     overflow: hidden;
   }
@@ -837,6 +838,7 @@
   .album-art img, .detail-art img, .library-item-art img { object-fit: contain; }
   @media (min-width: 768px) {
     .album-art, .detail-art, .library-item-art { border-radius: 8px; }
+    .detail-art { max-width: 480px; margin: 0 20px; }
   }
   .spotify-content-link {
     display: inline-flex; align-items:center; background:#000; padding:10px;
@@ -846,9 +848,6 @@
   .album-title, .album-artist, .library-item-title, .library-item-artist, .track-name {
     white-space:normal; overflow-wrap:anywhere; text-overflow:clip;
   }
-
-
-
 </style>
 <!-- Google Analytics (consent mode) — Replace GA_ID with your own Measurement ID or remove this block -->
 <script>
@@ -3487,11 +3486,18 @@ async function loadCloudLibrary() {
     let localLib = getLibrary();
     const localIds = new Map(localLib.map((e, i) => [e.id, i]));
     let added = 0;
+    let changed = false;
     cloudLib.forEach(item => {
       const key = item.id || item.uri;
       if (!key) return;
       const idx = localIds.get(key);
       if (idx !== undefined) {
+        const before = JSON.stringify(localLib[idx]);
+        // A family member has rescanned this legacy record: take the confirmed details as a set
+        if (isAmbiguousSpotify(localLib[idx]) && item.catalogueSource && !isAmbiguousSpotify(item)) {
+          ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource']
+            .forEach(f => { localLib[idx][f] = item[f] ?? null; });
+        }
         // Update existing entry with richer data from cloud
         if (item.matchedTracks && !localLib[idx].matchedTracks) {
           localLib[idx].matchedTracks = item.matchedTracks;
@@ -3503,6 +3509,7 @@ async function loadCloudLibrary() {
         if (item.mbTrackCount && !localLib[idx].mbTrackCount) localLib[idx].mbTrackCount = item.mbTrackCount;
         if (item.barcode && !localLib[idx].barcode) localLib[idx].barcode = item.barcode;
         // Note: playlistUri is per-user (different Spotify accounts), so we don't copy it
+        if (JSON.stringify(localLib[idx]) !== before) changed = true;
       } else {
         localLib.push(item);
         localIds.set(key, localLib.length - 1);
@@ -3510,7 +3517,7 @@ async function loadCloudLibrary() {
       }
     });
 
-    if (added > 0) {
+    if (added > 0 || changed) {
       localLib.sort((a, b) => new Date(b.scannedAt) - new Date(a.scannedAt));
       if (localLib.length > LIBRARY_MAX) localLib = localLib.slice(0, LIBRARY_MAX);
       saveLibrary(localLib);

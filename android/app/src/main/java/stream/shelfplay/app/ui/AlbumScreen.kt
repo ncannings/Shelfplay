@@ -93,7 +93,7 @@ fun AlbumScreen(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            CoverArt(album.displayArt(album.imageLarge ?: album.image), Modifier.widthIn(max = 320.dp).fillMaxWidth().align(Alignment.CenterHorizontally), 4.dp)
+            CoverArt(album.displayArt(album.imageLarge ?: album.image), Modifier.widthIn(max = 320.dp).fillMaxWidth().align(Alignment.CenterHorizontally))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(album.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
                 Text(album.displayArtist, style = MaterialTheme.typography.titleMedium, color = Palette.amber)
@@ -168,7 +168,7 @@ private fun Alternatives(options: List<AlbumResult>, onPick: (AlbumResult) -> Un
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(options, key = { it.libraryKey }) { a ->
                 Column(Modifier.width(104.dp).clickable { onPick(a) }) {
-                    CoverArt(a.displayArt(a.image), Modifier.size(104.dp), 4.dp)
+                    CoverArt(a.displayArt(a.image), Modifier.size(104.dp))
                     Text(a.displayName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     Text(a.displayArtist, style = MaterialTheme.typography.bodySmall, color = Palette.textSecondary)
                     a.spotifyAttributionURL?.let { SpotifyAttribution(it) }

@@ -102,7 +102,17 @@ data class AlbumResult(
     }
 
     /** Fill gaps in this result from another describing the same album. */
-    fun merge(o: AlbumResult) = copy(
+    fun merge(o: AlbumResult): AlbumResult =
+        // A confirmed copy (rescan or family member) replaces withheld legacy details as a set.
+        if (ambiguousSpotifyMetadata && o.catalogueSource != null && !o.ambiguousSpotifyMetadata) {
+            copy(
+                name = o.name, artist = o.artist, year = o.year, image = o.image, imageLarge = o.imageLarge,
+                totalTracks = o.totalTracks, catalogueSource = o.catalogueSource, artworkSource = o.artworkSource,
+                spotifyURI = o.spotifyURI ?: spotifyURI,
+            ).fillGaps(o)
+        } else fillGaps(o)
+
+    private fun fillGaps(o: AlbumResult) = copy(
         spotifyURI = spotifyURI ?: o.spotifyURI,
         appleMusicID = appleMusicID ?: o.appleMusicID,
         appleMusicURL = appleMusicURL ?: o.appleMusicURL,

@@ -31,7 +31,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +80,7 @@ fun Wordmark(size: TextUnit = 22.sp) {
 }
 
 @Composable
-fun CoverArt(url: String?, modifier: Modifier = Modifier, cornerRadius: Dp = 10.dp) {
+fun CoverArt(url: String?, modifier: Modifier = Modifier) {
     val placeholder = @Composable {
         Box(Modifier.fillMaxSize().background(Palette.surfaceRaised), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Album, null, tint = Palette.textSecondary)
@@ -93,7 +92,7 @@ fun CoverArt(url: String?, modifier: Modifier = Modifier, cornerRadius: Dp = 10.
         contentScale = ContentScale.Fit,
         loading = { placeholder() },
         error = { placeholder() },
-        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(if (LocalConfiguration.current.screenWidthDp >= 768) 8.dp else 4.dp)),
+        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 8.dp else 4.dp)),
     )
 }
 
