@@ -3480,6 +3480,18 @@ async function syncLibraryToCloud() {
   }
 }
 
+// Same album on two devices: Spotify link, Apple Music ID or barcode; name only if neither side has an ID.
+// Keep in step with sameAlbum in worker-routes.js.
+function isSameAlbum(a, b) {
+  if (a.uri && b.uri) return a.uri === b.uri;
+  if (a.appleMusicId && a.appleMusicId === b.appleMusicId) return true;
+  const upc = v => String(v).replace(/^0+/, '');
+  if (a.barcode && b.barcode && upc(a.barcode) === upc(b.barcode)) return true;
+  const noId = r => !r.uri && !r.appleMusicId;
+  const name = r => ((r.artist || '') + ':' + (r.name || '')).toLowerCase();
+  return noId(a) && noId(b) && name(a) === name(b);
+}
+
 async function loadCloudLibrary() {
   const code = config.familyCode || config.adminCode;
   if (!code) return 0;
@@ -3493,19 +3505,28 @@ async function loadCloudLibrary() {
 
     // Merge: add cloud albums not in local, update existing with matchedTracks
     let localLib = getLibrary();
-    const localIds = new Map(localLib.map((e, i) => [e.id, i]));
     let added = 0;
     let changed = false;
     cloudLib.forEach(item => {
-      const key = item.id || item.uri;
+      const key = item && (item.uri || item.id);
       if (!key) return;
-      const idx = localIds.get(key);
-      if (idx !== undefined) {
+      let idx = localLib.findIndex(e => e.id === key);
+      if (idx < 0) idx = localLib.findIndex(e => isSameAlbum(e, item));
+      if (idx >= 0) {
         const before = JSON.stringify(localLib[idx]);
         // A family member has rescanned this legacy record: take the confirmed details as a set
         if (isAmbiguousSpotify(localLib[idx]) && isValidShared(item)) {
           ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource']
             .forEach(f => { localLib[idx][f] = item[f] ?? null; });
+        }
+        // Another member found this album on the other service: link it, keeping our title and artwork
+        if (!localLib[idx].uri && spotifyContentURL(item.uri)) {
+          localLib[idx].catalogueSource = localLib[idx].catalogueSource || 'other';
+          localLib[idx].uri = localLib[idx].id = item.uri;
+        }
+        if (item.appleMusicId && !localLib[idx].appleMusicId) {
+          localLib[idx].appleMusicId = item.appleMusicId;
+          localLib[idx].appleMusicUrl = item.appleMusicUrl;
         }
         // Update existing entry with richer data from cloud
         if (item.matchedTracks && !localLib[idx].matchedTracks) {
@@ -3520,8 +3541,7 @@ async function loadCloudLibrary() {
         // Note: playlistUri is per-user (different Spotify accounts), so we don't copy it
         if (JSON.stringify(localLib[idx]) !== before) changed = true;
       } else {
-        localLib.push(item);
-        localIds.set(key, localLib.length - 1);
+        localLib.push({ ...item, id: key });
         added++;
       }
     });

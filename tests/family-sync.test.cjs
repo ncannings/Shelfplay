@@ -83,6 +83,72 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
     assert.equal(dave.getLibrary()[0].name, legacy.name, JSON.stringify(bad));
   }
 
+  // Records without a Spotify link (Apple Music only, every Android scan, MusicBrainz only) are shared too.
+  const push = (...library_data) => call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "TESTCODE", library_data }) }).then(r => r.json());
+  const stored = () => JSON.parse(kv.get("family:TESTCODE") || "[]");
+  const appleArt = "https://is1-ssl.mzstatic.com/image/thumb/synthetic/600x600bb.jpg";
+  const apple = { id: "applemusic:album:1001", name: "Apple Album", artist: "Band", year: "1999", appleMusicId: "1001",
+    appleMusicUrl: "https://music.apple.com/gb/album/synthetic/1001", image: appleArt, imageLarge: appleArt, barcode: "0123456789012",
+    catalogueSource: "other", source: "barcode", scannedAt: "2026-02-01T00:00:00Z" };
+  const disc = { id: "local:nobody:rare disc", name: "Rare Disc", artist: "Nobody", year: "", catalogueSource: "other", source: "search", scannedAt: "2026-02-02T00:00:00Z" };
+  kv.clear();
+  assert.deepEqual(await push(apple, disc), { ok: true, total: 2, added: 2 });
+  assert.deepEqual(await push(apple, disc), { ok: true, total: 2, added: 0 });
+  const erin = device([]);
+  assert.equal(await erin.loadCloudLibrary(), 2);
+  assert.equal(await erin.loadCloudLibrary(), 0);
+  const shownApple = erin.displayAlbum(erin.getLibrary().find(r => r.appleMusicId));
+  assert.deepEqual([shownApple.name, shownApple.image, shownApple.attribution], ["Apple Album", appleArt, null]);
+
+  // Version 1.0 apps send no source: a record without a Spotify link is still not ambiguous.
+  kv.clear();
+  const { catalogueSource: _drop, ...apple10 } = apple;
+  await push(apple10);
+  assert.equal(stored()[0].catalogueSource, "other");
+
+  // The same disc from Android (Apple ID) and the web (Spotify link) is one album, whichever arrives first.
+  // UPC-A and EAN-13 forms of one barcode are the same barcode.
+  const spotifyCopy = { ...fresh, id: uri, barcode: "123456789012", scannedAt: "2026-02-03T00:00:00Z" };
+  for (const order of [[apple, spotifyCopy], [spotifyCopy, apple]]) {
+    kv.clear();
+    for (const r of order) await push(r);
+    assert.equal(stored().length, 1);
+    const [r] = stored();
+    assert.deepEqual([r.id, r.uri, r.appleMusicId, r.name], [uri, uri, "1001", order[0].name]);
+    const member = device([order[1]]);
+    await member.loadCloudLibrary();
+    assert.equal(member.getLibrary().length, 1);
+    assert.deepEqual([member.getLibrary()[0].id, member.getLibrary()[0].name], [uri, order[1].name]);
+    assert.notEqual(member.displayAlbum(member.getLibrary()[0]).name, "Saved release (rescan to confirm catalogue)");
+  }
+
+  // Two entries that a later record links together collapse into one.
+  kv.clear();
+  const { barcode: _b, ...appleNoBarcode } = apple;
+  await push(appleNoBarcode, spotifyCopy);
+  assert.equal(stored().length, 2);
+  await push({ ...spotifyCopy, appleMusicId: "1001" });
+  assert.equal(stored().length, 1);
+
+  // Different albums stay apart: other editions on Spotify, and self-titled albums with different IDs.
+  kv.clear();
+  await push(spotifyCopy, { ...spotifyCopy, id: uri.replace("A", "Z"), uri: uri.replace("A", "Z") },
+    { ...appleNoBarcode, id: "applemusic:album:1", appleMusicId: "1", name: "Weezer", artist: "Weezer" },
+    { ...appleNoBarcode, id: "applemusic:album:2", appleMusicId: "2", name: "Weezer", artist: "Weezer" },
+    { ...disc, name: "Weezer", artist: "Weezer", barcode: "5550001" });
+  assert.equal(stored().length, 5);
+  const frank = device([]);
+  assert.equal(await frank.loadCloudLibrary(), 5);
+
+  // Links and artwork are checked before other people's devices see them; unusable records are skipped.
+  kv.clear();
+  await push({ ...apple, appleMusicUrl: "https://evil.test/", image: "javascript:alert(1)", playlistUri: "spotify:playlist:x", extra: 1 },
+    { name: "" }, { name: { x: 1 } }, { name: "No link", catalogueSource: "spotify" }, null, "x");
+  assert.equal(stored().length, 1);
+  assert.deepEqual([stored()[0].appleMusicUrl, stored()[0].image, stored()[0].playlistUri, stored()[0].extra], [undefined, undefined, undefined, undefined]);
+  await push({ ...spotifyCopy, appleMusicUrl: "https://evil.test/" });
+  assert.equal(stored()[0].appleMusicUrl, undefined);
+
   // Track numbers from shared records are never written out as HTML.
   const els = { trackListContent: {} };
   const view = vm.createContext({ document: { getElementById: i => els[i] } });
