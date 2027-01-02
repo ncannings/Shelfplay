@@ -1,6 +1,6 @@
 # ShelfPlay
 
-Scan vinyl records and CDs by barcode or album cover, then play them on Spotify. A progressive web app powered by Cloudflare Workers.
+Scan vinyl records and CDs by barcode or album cover, then find them in the music service you choose: Spotify, Apple Music or YouTube Music. A progressive web app powered by Cloudflare Workers.
 
 ## See It In Action
 
@@ -35,9 +35,10 @@ To get the full experience — direct playback to your speakers, playlist creati
 
 - **Barcode scanning** — point your camera at a UPC/EAN barcode to identify albums via MusicBrainz and Discogs
 - **Cover art recognition** — capture an album cover and identify it with Google Gemini AI (BYOK)
+- **One music service per person** — choose Spotify, Apple Music or YouTube Music. Only that service's links and catalogue are used, and switching removes the other's from the device
 - **Spotify playback** — play identified albums directly on your Spotify-connected devices
 - **Smart compilation handling** — detects when Spotify matches the wrong edition and lets you build a track-by-track playlist from the correct release
-- **Family sharing** — share your scanned library with family members via a simple code
+- **Family sharing** — share your scanned library with family members via a simple code. It holds facts about the releases only, so each member can use a different service
 - **Works offline-first** — library stored locally, syncs when online
 - **Installable PWA** — add to your home screen for a native app experience
 

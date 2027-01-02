@@ -20,7 +20,7 @@ Everything needed to create the listing in App Store Connect. Copy is checked ag
 
 ## Promotional text (170)
 
-Point your iPhone at a vinyl record or CD — the barcode or the cover — and play it in a tap on Apple Music or Spotify. Cover recognition runs on your iPhone.
+Point your iPhone at a vinyl record or CD — the barcode or the cover — and find it in the music service you choose. Cover recognition runs on your iPhone.
 
 ## Keywords (100)
 
@@ -32,7 +32,7 @@ vinyl,record,cd,lp,scanner,barcode,album,cover,collection,apple music,spotify,tu
 
 Your record shelf, ready to play.
 
-ShelfPlay connects the records on your shelf to the music in your streaming app. Point your iPhone at a vinyl record, CD or cassette — the barcode or the cover — and ShelfPlay finds the album on Apple Music or Spotify so you can play it straight away.
+ShelfPlay connects the records on your shelf to the music in your streaming app. Point your iPhone at a vinyl record, CD or cassette — the barcode or the cover — and ShelfPlay finds the album in the music service you choose: Apple Music, Spotify or YouTube Music.
 
 SCAN THE BARCODE OR THE COVER
 • Barcodes are read instantly and matched to the exact release.
@@ -42,14 +42,14 @@ SMART, PRIVATE COVER RECOGNITION
 • On iPhones with Apple Intelligence, an on-device model reads the sleeve and works out the artist and album — even with stylised lettering.
 • Cover photos are processed on your iPhone. Nothing is sent to an AI service.
 
-PLAY IT YOUR WAY
-• With an Apple Music subscription, records play right inside ShelfPlay.
-• Look up any album in the Spotify app.
-• Your disc, exactly: when a regional edition or compilation differs from the streaming album, ShelfPlay can play your disc's actual tracklist.
+ONE SERVICE: YOURS
+• Choose Apple Music, Spotify or YouTube Music. You can switch in Settings.
+• Apple Music: with a subscription, records play right inside ShelfPlay. When a regional edition or compilation differs from the streaming album, ShelfPlay can play your disc's actual tracklist.
+• Spotify and YouTube Music: open a search for the album in the app.
 
 YOUR SHELF
 • Every record you scan is saved to your shelf, searchable and sortable.
-• Share a family shelf with your household using a simple code.
+• Share a family shelf with your household using a simple code. Each of you can use a different music service.
 
 FREE, NO ACCOUNT
 No sign-up, no ads, no tracking.
@@ -58,7 +58,11 @@ About Spotify: Look up albums in the Spotify app today, without connecting your 
 
 ## What's New (1.0.2)
 
-Connecting Spotify now asks for fewer permissions, and disconnecting also removes your playlist links and speaker choice. Clearer wording when ShelfPlay opens a search in Spotify.
+Choose where you listen: Apple Music, Spotify or YouTube Music. ShelfPlay now works with the one you pick, and you can switch in Settings. Your albums stay on the shelf.
+
+Family shelves now work across services: each of you can use a different one.
+
+Connecting Spotify asks for fewer permissions, and disconnecting also removes your playlist links and speaker choice.
 
 ## What's New (1.0.1)
 
@@ -75,7 +79,7 @@ The first release of ShelfPlay for iPhone.
   - Used for: App Functionality
   - Linked to the user's identity: **No** (stored under a random family code; no accounts)
   - Used for tracking: **No**
-- Everything else: not collected. Camera images are processed on-device and never leave the phone. Catalogue searches go directly to Apple, MusicBrainz, Cover Art Archive and (if connected) Spotify; ShelfPlay doesn't store them.
+- Everything else: not collected. Camera images are processed on-device and never leave the phone. Catalogue searches go directly to MusicBrainz, Cover Art Archive and the chosen service (Apple, or Spotify if connected); ShelfPlay doesn't store them.
 
 The bundled `PrivacyInfo.xcprivacy` declares the same, plus the UserDefaults API reason `CA92.1`.
 
@@ -86,7 +90,7 @@ The bundled `PrivacyInfo.xcprivacy` declares the same, plus the UserDefaults API
 ## App Review notes
 
 ```
-ShelfPlay identifies physical music releases (vinyl, CD) from their barcode or cover and opens them in Apple Music or Spotify.
+ShelfPlay identifies physical music releases (vinyl, CD) from their barcode or cover and finds them in the one music service the user chooses: Apple Music, Spotify or YouTube Music. The app asks for the service on first launch; choose Apple Music to review in-app playback. It can be changed in Settings.
 
 To test without physical records: tap Search on the scanner and type an album (e.g. "Fleetwood Mac Rumours") or a barcode (e.g. 075992731324). To test cover recognition, tap the photo button and choose any album cover image.
 
@@ -94,7 +98,7 @@ Cover recognition is on-device (Vision + Apple Intelligence Foundation Models on
 
 Apple Music: playback inside the app needs an Apple Music subscription; otherwise albums open in the Music app.
 
-Spotify: connecting a Spotify account is intentionally limited to invited accounts (Spotify's developer-mode limit), so the Connect Spotify option is hidden for reviewers. "Open in Spotify" works without an account.
+Spotify: connecting a Spotify account is intentionally limited to invited accounts (Spotify's developer-mode limit), so the Connect Spotify option is hidden for reviewers. "Find in Spotify" works without an account.
 
 No login is required.
 ```

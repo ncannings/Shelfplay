@@ -9,8 +9,8 @@
     location.replace('/app' + location.search);
   }
 </script>
-<title>ShelfPlay — Scan your vinyl and CDs, play them on Apple Music or Spotify</title>
-<meta name="description" content="Point your iPhone at a record or CD — the barcode or the cover — and ShelfPlay finds it on Apple Music or Spotify. Cover recognition runs on-device with Apple Intelligence. Free.">
+<title>ShelfPlay — Scan your vinyl and CDs, find them in your music app</title>
+<meta name="description" content="Point your iPhone at a record or CD — the barcode or the cover — and ShelfPlay finds it in the music service you choose. Cover recognition runs on-device with Apple Intelligence. Free.">
 <link rel="canonical" href="%%ORIGIN%%/">
 <meta name="theme-color" content="#0c0a09">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -18,14 +18,14 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ShelfPlay">
 <meta property="og:title" content="ShelfPlay — Your record shelf, ready to play">
-<meta property="og:description" content="Scan a vinyl record or CD by barcode or cover and play it instantly on Apple Music or Spotify.">
+<meta property="og:description" content="Scan a vinyl record or CD by barcode or cover and find it in the music service you choose: Apple Music, Spotify or YouTube Music.">
 <meta property="og:url" content="%%ORIGIN%%/">
 <meta property="og:image" content="%%ORIGIN%%/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ShelfPlay — Your record shelf, ready to play">
-<meta name="twitter:description" content="Scan a vinyl record or CD by barcode or cover and play it instantly on Apple Music or Spotify.">
+<meta name="twitter:description" content="Scan a vinyl record or CD by barcode or cover and find it in the music service you choose: Apple Music, Spotify or YouTube Music.">
 <meta name="twitter:image" content="%%ORIGIN%%/og.jpg">
 <link rel="stylesheet" href="/site.css">
 <script type="application/ld+json">
@@ -37,7 +37,7 @@
       "name": "ShelfPlay",
       "operatingSystem": "iOS 18 or later",
       "applicationCategory": "MusicApplication",
-      "description": "Scan vinyl records and CDs by barcode or album cover and play them on Apple Music or Spotify. Cover recognition runs on-device with Apple Intelligence.",
+      "description": "Scan vinyl records and CDs by barcode or album cover and find them in the music service you choose: Apple Music, Spotify or YouTube Music. Cover recognition runs on-device with Apple Intelligence.",
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" },
       "url": "%%ORIGIN%%/",
       "image": "%%ORIGIN%%/og.jpg"
@@ -56,6 +56,7 @@
       "mainEntity": [
         { "@type": "Question", "name": "Is ShelfPlay free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The iPhone app and the web app are free, with no ads and no account to create." } },
         { "@type": "Question", "name": "Do I need Apple Intelligence?", "acceptedAnswer": { "@type": "Answer", "text": "No. ShelfPlay runs on iOS 18 and later. On iPhones with Apple Intelligence (iOS 26), cover recognition is smarter because the on-device model interprets the text on the sleeve. Barcode scanning works on every iPhone." } },
+        { "@type": "Question", "name": "Which music services does it work with?", "acceptedAnswer": { "@type": "Answer", "text": "Apple Music, Spotify or YouTube Music. You choose one and can switch in Settings. The choice is in the web app now and comes to the iPhone app in version 1.0.2." } },
         { "@type": "Question", "name": "Why can't everyone connect Spotify?", "acceptedAnswer": { "@type": "Answer", "text": "Spotify limits access to apps that have not yet been approved for wider use. You can already look up any album in the Spotify app without connecting your account: ShelfPlay opens a Spotify search for it. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. We will update this page if wider access becomes available." } },
         { "@type": "Question", "name": "Are my photos uploaded?", "acceptedAnswer": { "@type": "Answer", "text": "No. In the iPhone app, cover photos are processed on your iPhone. Only the artist and album text is used to search music catalogues." } },
         { "@type": "Question", "name": "Does it work with CDs and cassettes?", "acceptedAnswer": { "@type": "Answer", "text": "It works with anything that has a retail barcode or a recognisable cover — vinyl, CDs and cassettes." } }
@@ -86,7 +87,7 @@
       <div>
         <p class="eyebrow">For vinyl, CDs and cassettes</p>
         <h1>Your record shelf, ready to play.</h1>
-        <p class="lead">Point your phone at a record — the barcode or the cover — and ShelfPlay finds it on Apple Music or Spotify, so you can play it in a tap. Keep it on the shelf, play it anywhere.</p>
+        <p class="lead">Point your phone at a record — the barcode or the cover — and ShelfPlay finds it in the music service you choose: Apple Music, Spotify or YouTube Music.</p>
         <div class="cta-row">
           %%APP_STORE_BADGE%%
           <a class="btn btn-ghost" href="/app">Try the web app</a>
@@ -124,12 +125,12 @@
         <div class="card">
           <div class="step-num">2</div>
           <h3>We find the exact release</h3>
-          <p>ShelfPlay checks Apple Music, Spotify and MusicBrainz — and tells you when your pressing differs from the streaming version.</p>
+          <p>ShelfPlay looks your record up in MusicBrainz, the open music encyclopaedia, and in the music service you choose.</p>
         </div>
         <div class="card">
           <div class="step-num">3</div>
           <h3>Play it</h3>
-          <p>Play straight away in Apple Music, look it up in Spotify, or play your disc’s exact tracklist — even for compilations that streaming services list differently.</p>
+          <p>Play it in Apple Music, or open a search for it in Spotify or YouTube Music. With Apple Music, the iPhone app can also play your disc’s exact tracklist.</p>
         </div>
       </div>
     </div>
@@ -164,12 +165,12 @@
         <div class="card">
           <div class="icon">≡</div>
           <h3>Your disc, exactly</h3>
-          <p>Regional editions and compilations often differ from the streaming album. ShelfPlay can play your disc’s actual tracklist.</p>
+          <p>Regional editions and compilations often differ from the streaming album. With Apple Music, ShelfPlay can play your disc’s actual tracklist.</p>
         </div>
         <div class="card">
           <div class="icon">⇄</div>
           <h3>Family shelf</h3>
-          <p>Share one shelf with your household using a family code — it works across the iPhone app and the web app.</p>
+          <p>Share one shelf with your household using a family code. It works across the iPhone app and the web app, and each of you can use a different music service.</p>
         </div>
       </div>
       <div class="cta-row">%%APP_STORE_BADGE%%</div>
@@ -188,7 +189,7 @@
             <ul>
               <li>Identify records by barcode or cover</li>
               <li>Open a search for the album in the Spotify app</li>
-              <li>Play inside ShelfPlay with an Apple Music subscription</li>
+              <li>Share a family shelf with people who use other music services</li>
             </ul>
           </div>
           <div class="card">
@@ -213,7 +214,7 @@
       <div>
         <p class="eyebrow">Not on iPhone?</p>
         <h2>Use the web app on any phone.</h2>
-        <p class="lead">The ShelfPlay web app runs in the browser on Android and desktop. Scan barcodes, build your shelf and look albums up in Spotify — add it to your home screen for an app-like experience.</p>
+        <p class="lead">The ShelfPlay web app runs in the browser on Android and desktop. Scan barcodes, build your shelf and find albums in your music service — add it to your home screen for an app-like experience.</p>
         <div class="cta-row"><a class="btn btn-primary" href="/app">Open the web app</a></div>
       </div>
       <div class="card">
@@ -230,6 +231,7 @@
       <div style="margin-top:28px">
         <details><summary>Is ShelfPlay free?</summary><p>Yes. The iPhone app and the web app are free, with no ads and no account to create.</p></details>
         <details><summary>Do I need Apple Intelligence?</summary><p>No. ShelfPlay runs on iOS 18 and later. On iPhones with Apple Intelligence (iOS 26), cover recognition is smarter because the on-device model interprets the text on the sleeve. Barcode scanning works on every iPhone.</p></details>
+        <details><summary>Which music services does it work with?</summary><p>Apple Music, Spotify or YouTube Music. You choose one and can switch in Settings. The choice is in the web app now and comes to the iPhone app in version 1.0.2.</p></details>
         <details><summary>Why can’t everyone connect Spotify?</summary><p>Spotify limits access to apps that have not yet been approved for wider use. You can already look up any album in the Spotify app without connecting your account: ShelfPlay opens a Spotify search for it. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. We will update this page if wider access becomes available.</p></details>
         <details><summary>Are my photos uploaded?</summary><p>No. In the iPhone app, cover photos are processed on your iPhone. Only the artist and album text is used to search music catalogues. See the <a href="/privacy">privacy policy</a>.</p></details>
         <details><summary>Does it work with CDs and cassettes?</summary><p>It works with anything that has a retail barcode or a recognisable cover — vinyl, CDs and cassettes.</p></details>
@@ -255,7 +257,7 @@
 <script>
   document.getElementById('share').addEventListener('click', async () => {
     const note = document.getElementById('shareNote');
-    const data = { title: 'ShelfPlay', text: 'Scan your records and play them on Apple Music or Spotify.', url: location.origin + '/' };
+    const data = { title: 'ShelfPlay', text: 'Scan your records and find them in your music app.', url: location.origin + '/' };
     try {
       if (navigator.share) { await navigator.share(data); return; }
       await navigator.clipboard.writeText(data.url);

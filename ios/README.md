@@ -1,13 +1,13 @@
 # ShelfPlay for iPhone
 
-A native SwiftUI version of ShelfPlay. Scan a record's barcode or photograph its cover, then play it on **Apple Music** or **Spotify**.
+A native SwiftUI version of ShelfPlay. Scan a record's barcode or photograph its cover, then play or find it in the service you choose: **Apple Music**, **Spotify** or **YouTube Music**. Only the chosen service is used: with Spotify or YouTube Music, nothing is looked up at Apple, and albums are found through MusicBrainz and the Cover Art Archive.
 
 ## What's different from the web app
 
 | | Web app | iPhone app |
 |---|---|---|
 | Cover recognition | Google Gemini (your API key) | **On-device**: Vision + Apple Intelligence. No API key, nothing leaves the phone |
-| Apple Music | — | Barcode/UPC lookup, plays inside the app (subscription) or opens Music |
+| Apple Music | Opens the album | Barcode/UPC lookup, plays inside the app (subscription) or opens Music |
 | Spotify | Server-side token exchange | PKCE directly with Spotify (no client secret, no server) |
 | Barcode lookup | Spotify UPC, MusicBrainz, Discogs | Spotify UPC, **Apple Music UPC**, MusicBrainz |
 | Library | localStorage | SwiftData, same JSON shape, so family sync works across web and iOS |
@@ -17,7 +17,7 @@ A native SwiftUI version of ShelfPlay. Scan a record's barcode or photograph its
 1. **Vision** finds the sleeve in the photo, flattens it, reads its text and computes a visual feature print.
 2. Covers already on your shelf are recognised instantly by feature-print distance.
 3. **Apple Intelligence** (Foundation Models, on-device) turns the noisy OCR into artist/title hypotheses. It ignores labels, catalogue numbers and stickers, fixes OCR misspellings, and handles self-titled albums.
-4. Hypotheses are searched in Apple Music (and Spotify, if connected).
+4. Hypotheses are searched in Apple Music if that's the chosen service, otherwise in MusicBrainz (and Spotify, if connected).
 5. Candidates are re-ranked by agreement with the printed text and by how closely their artwork matches your photo. Runners-up are offered under "Not this one?".
 
 Without Apple Intelligence (iOS 18–25, older iPhones, or when it's turned off), step 3 falls back to a heuristic based on text size. Covers with no text at all can only be matched if they're already on your shelf; use the barcode or search for those.

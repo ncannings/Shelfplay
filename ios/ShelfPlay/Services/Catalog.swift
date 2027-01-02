@@ -25,7 +25,7 @@ enum Catalog {
         await fetch(url, timeout: timeout).data
     }
 
-    /// MusicBrainz allows about one request a second and answers 503 when busy.
+    /// MusicBrainz allows about one request a second and often answers 503 when busy.
     private actor Turnstile {
         private var next = Date.distantPast
         func wait() async {
@@ -37,7 +37,7 @@ enum Catalog {
     private static let musicBrainzTurnstile = Turnstile()
 
     private static func musicBrainz(_ path: String, _ q: [String: String], timeout: TimeInterval = 8) async -> Data? {
-        for _ in 0..<3 {
+        for _ in 0..<5 {
             await musicBrainzTurnstile.wait()
             if Task.isCancelled { return nil }
             let (status, data) = await fetch(url("https://musicbrainz.org/ws/2/\(path)", q), timeout: timeout)

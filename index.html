@@ -2454,7 +2454,7 @@ function plainWords(s) {
 // MusicBrainz allows about one request a second and answers 503 when busy.
 let _mbNext = 0;
 async function musicBrainzJson(path) {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     const at = Math.max(Date.now(), _mbNext);
     _mbNext = at + 1100;
     await new Promise(r => setTimeout(r, at - Date.now()));
@@ -2471,7 +2471,9 @@ async function musicBrainzJson(path) {
 async function searchNeutralArtwork(artist, title) {
   const words = plainWords(title), who = plainWords(artist);
   if (!words) return null;
-  const all = (field, text) => text.split(' ').map(w => `${field}:${w}`).join(' AND ');
+  // The index ignores these, so a query that requires one finds nothing.
+  const small = ['the', 'a', 'an', 'of', 'and'];
+  const all = (field, text) => { const w = text.split(' '), long = w.filter(x => !small.includes(x)); return (long.length ? long : w).map(x => `${field}:${x}`).join(' AND '); };
   const query = all('releasegroup', words) + (who ? ' AND ' + all('artist', who) : '');
   const d = await musicBrainzJson('release-group?fmt=json&limit=10&query=' + encodeURIComponent(query));
   const groups = (d?.['release-groups'] || []).filter(g => plainWords(g.title) === words)

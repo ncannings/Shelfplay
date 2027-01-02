@@ -6,12 +6,12 @@ Native Kotlin + Jetpack Compose port of the iPhone app (`ios/`). Package `stream
 
 | | |
 |---|---|
-| Barcode scanning | CameraX + ML Kit (on-device), MusicBrainz + Apple Music UPC lookup, edition picker |
-| Search | Apple Music catalogue (iTunes Search API, no key); a typed barcode is looked up |
-| Playback | Opens the album in Spotify, Apple Music or YouTube Music (preferred service in Settings) |
+| Barcode scanning | CameraX + ML Kit (on-device), MusicBrainz (+ Apple Music UPC lookup in Apple Music mode), edition picker |
+| Search | Apple Music catalogue (iTunes Search API, no key) in Apple Music mode, otherwise MusicBrainz; a typed barcode is looked up |
+| Playback | Opens the album in Spotify, Apple Music or YouTube Music (one chosen service; picked at first launch, changed in Settings) |
 | Shelf | JSON in the web/iOS library format; search and sort |
 | Family shelf | Same worker endpoints as web and iOS |
-| Cover recognition | ML Kit OCR on-device, iOS text scoring, Apple Music album + song search, "Not this album?" picks. Opt-in Gemini for hard covers with the user's own key (direct to Google), or the admin code via the worker's `/api/vision`. Camera shutter or photo picker |
+| Cover recognition | ML Kit OCR on-device, iOS text scoring, Apple Music album + song search or MusicBrainz, "Not this album?" picks. Opt-in Gemini for hard covers with the user's own key (direct to Google), or the admin code via the worker's `/api/vision`. Camera shutter or photo picker |
 | Spotify connect | Not yet (PKCE, hidden behind ADMIN_CODE like iOS) |
 
 ## Build

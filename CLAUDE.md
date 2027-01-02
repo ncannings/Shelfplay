@@ -9,6 +9,9 @@ One Cloudflare Worker serves everything, built into `shelfplay-worker.js` by `no
 ## iOS app (`ios/`)
 Native SwiftUI app (iOS 18+; Apple Intelligence cover reading on iOS 26). Open `ios/ShelfPlay.xcodeproj`. The project uses synchronized folders, so new files under `ios/ShelfPlay/` are picked up automatically. Deployer values go in `ios/Support/Secrets.xcconfig` (gitignored; template in `Secrets.example.xcconfig`). Cover matching is fully on-device (`ios/ShelfPlay/Matching/`: Vision + Foundation Models). Playback: Apple Music (MusicKit) and Spotify (PKCE, no secret). See `ios/README.md`; App Store listing copy and steps in `ios/APP_STORE.md`. Spotify connect is hidden behind the ADMIN_CODE (5 taps on version) because Spotify dev mode allows only 5 accounts.
 
+## One music service per person
+Each user picks Spotify, Apple Music or YouTube Music (Spotify's developer policy from 7 January 2027 doesn't allow mixing it with another service's content). Every app strips the other services' links, IDs and artwork when switching, when saving and when syncing (`keepOnly` in `index.html`, `AlbumResult.keeping` on iOS and Android). Apple's catalogue is used only in Apple Music mode; otherwise MusicBrainz and the Cover Art Archive. The family shelf stores only facts about the release, enforced on the server by `sharedAlbums` in `worker-routes.js`, because released older apps still send service links. Tests: `node tests/family-sync.test.cjs`, `OneServiceTest.kt`.
+
 ## Build & Deploy
 ```bash
 bash deploy.sh          # Injects config, builds, deploys, restores clean source
