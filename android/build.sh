@@ -11,7 +11,7 @@ export ANDROID_HOME="$TOOLS/sdk" ANDROID_SDK_ROOT="$TOOLS/sdk"
 export GRADLE_USER_HOME="$TOOLS/gradle-home"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 cd "$(dirname "$0")"
-printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+printf 'sdk.dir=%s\n' "${ANDROID_HOME/:/\\:}" > local.properties
 
 case "${1:-debug}" in
   debug)   ./gradlew --no-daemon :app:assembleDebug; ls -la app/build/outputs/apk/debug/*.apk ;;

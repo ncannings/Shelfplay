@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. The shelf is backed up; settings hold the user's Gemini key, so they stay on the phone. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="settings.xml" />
+</full-backup-content>
