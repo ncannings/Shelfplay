@@ -36,7 +36,8 @@ object FamilySync {
             putJsonArray("library_data") {
                 library.forEach { a ->
                     val obj = json.encodeToJsonElement(AlbumResult.serializer(), a).jsonObject
-                    add(JsonObject(obj + ("id" to kotlinx.serialization.json.JsonPrimitive(a.libraryKey))))
+                    // Playlists belong to one member's own Spotify account.
+                    add(JsonObject(obj - setOf("playlistId", "playlistUri", "playlistUrl") + ("id" to kotlinx.serialization.json.JsonPrimitive(a.libraryKey))))
                 }
             }
         }

@@ -15,13 +15,13 @@ Everything needed for the Play Console listing. Copy is checked against Google's
 
 ### Short description (80)
 
-Scan your vinyl and CDs, build your shelf, and open albums in your music app.
+Scan your vinyl and CDs, build your shelf, and find albums in your music app.
 
 ### Full description (4000)
 
 Your record shelf, ready to play.
 
-ShelfPlay connects the records on your shelf to the music in your streaming app. Point your phone at a vinyl record or CD — the barcode or the cover — and ShelfPlay finds the album so you can open it in Spotify, Apple Music or YouTube Music.
+ShelfPlay connects the records on your shelf to the music in your streaming app. Point your phone at a vinyl record or CD — the barcode or the cover — and ShelfPlay identifies the album, then takes you to it in Apple Music or to a search for it in Spotify or YouTube Music.
 
 SCAN THE BARCODE OR THE COVER
 • Barcodes are read on your phone and looked up in music catalogues.

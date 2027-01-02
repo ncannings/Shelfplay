@@ -93,7 +93,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Text(service.displayName)
                 }
             }
-            Footer("Albums open in the app you choose. Apple Music and Spotify open the exact album; YouTube Music opens a search.")
+            Footer("Albums open in the app you choose. Apple Music opens the exact album when it has a match. Spotify and YouTube Music usually open a search for it.")
 
             Divider()
             Section("Cover recognition")

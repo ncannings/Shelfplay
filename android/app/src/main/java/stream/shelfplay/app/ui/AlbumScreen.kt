@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,6 +58,7 @@ import stream.shelfplay.app.AppViewModel
 import stream.shelfplay.app.data.AlbumResult
 import stream.shelfplay.app.data.Catalog
 import stream.shelfplay.app.data.MusicService
+import stream.shelfplay.app.data.Open
 import stream.shelfplay.app.data.ScanSource
 import stream.shelfplay.app.data.TrackRow
 import stream.shelfplay.app.data.spotifyContentURL
@@ -147,8 +149,9 @@ private fun PlayControls(vm: AppViewModel, album: AlbumResult) {
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.amber, contentColor = androidx.compose.ui.graphics.Color.Black),
         ) {
-            Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp))
-            Text("Play in ${preferred.displayName}", fontWeight = FontWeight.SemiBold)
+            val exact = Open.isExact(album, preferred)
+            Icon(if (exact) Icons.Filled.PlayArrow else Icons.Filled.Search, null); Spacer(Modifier.width(8.dp))
+            Text("${if (exact) "Open" else "Find"} in ${preferred.displayName}", fontWeight = FontWeight.SemiBold)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MusicService.entries.filter { it != preferred }.forEach { service ->

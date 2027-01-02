@@ -28,6 +28,13 @@ object Open {
         MusicService.YouTubeMusic -> Http.url("https://music.youtube.com/search", mapOf("q" to TextNormalizer.searchQuery(album)))
     }
 
+    /** Whether [url] is the album itself; otherwise it is a search in that service. */
+    fun isExact(album: AlbumResult, service: MusicService) = when (service) {
+        MusicService.Spotify -> (album.playlistURI ?: album.spotifyURI) != null
+        MusicService.AppleMusic -> album.appleMusicURL != null || album.appleMusicID != null
+        MusicService.YouTubeMusic -> false
+    }
+
     fun album(context: Context, album: AlbumResult, service: MusicService): Boolean {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url(album, service))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try { context.startActivity(intent); true } catch (_: ActivityNotFoundException) { false }
