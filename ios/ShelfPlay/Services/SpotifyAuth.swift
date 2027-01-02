@@ -118,11 +118,14 @@ final class SpotifyAuth {
     func validToken() async -> String? {
         guard let t = tokens else { return nil }
         if t.expiry.timeIntervalSinceNow > 120 { return t.access }
-        guard let refresh = t.refresh, let clientID = await clientID() else { return t.access }
+        guard let refresh = t.refresh, let clientID = await clientID() else { return tokens == nil ? nil : t.access }
         do {
-            tokens = try await tokenRequest(["client_id": clientID, "grant_type": "refresh_token", "refresh_token": refresh],
-                                            previousRefresh: refresh)
-            return tokens?.access
+            let renewed = try await tokenRequest(["client_id": clientID, "grant_type": "refresh_token", "refresh_token": refresh],
+                                                 previousRefresh: refresh)
+            // Disconnected (or refreshed elsewhere) while waiting: keep the newer state.
+            guard tokens?.refresh == refresh else { return tokens?.access }
+            tokens = renewed
+            return renewed.access
         } catch {
             return nil
         }

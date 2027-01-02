@@ -354,7 +354,9 @@ final class AppModel {
     }
 
     func refreshSpotifyDevices() async {
-        spotifyDevices = await spotify.devices()
+        let found = await spotify.devices()
+        guard spotify.isConnected else { return }
+        spotifyDevices = found
         if settings.spotifyDeviceID.isEmpty, let first = spotifyDevices.first {
             settings.spotifyDeviceID = first.id
             settings.spotifyDeviceName = first.name
@@ -397,7 +399,7 @@ final class AppModel {
         if spotify.isConnected, updated.playlistURI == nil, !(updated.trackURIs ?? []).isEmpty {
             progress("Creating Spotify playlist…")
             let name = updated.artist.isEmpty ? updated.name : "\(updated.name) — \(updated.artist)"
-            if let p = try? await spotify.createPlaylist(name: name, trackURIs: updated.trackURIs ?? []) {
+            if let p = try? await spotify.createPlaylist(name: name, trackURIs: updated.trackURIs ?? []), spotify.isConnected {
                 updated.playlistID = p.id
                 updated.playlistURI = p.uri
                 updated.playlistURL = p.url

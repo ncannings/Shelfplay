@@ -70,6 +70,18 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
   assert.equal(store.get("lib").includes("playlist"), false);
   assert.equal(kv.get("family:TESTCODE").includes("playlist"), false);
   assert.deepEqual([config.spotifyToken, config.spotifyRefreshToken, config.spotifySaveLibrary, config.devices.length, config.defaultDevice, page.selectedDevice, page.currentResult.playlistUri], ["", "", false, 0, "", null, undefined]);
+
+  // A token refresh already in progress must not sign the user back in after they disconnect.
+  let answer; const auth = { spotifyToken: "old", spotifyRefreshToken: "r" };
+  const race = vm.createContext({ config: auth, Date, JSON, fetch: () => new Promise(r => { answer = r; }), localStorage: { setItem() {} }, updateSpotifyUI() {}, scheduleTokenRefresh() {} });
+  vm.runInContext(between("async function refreshSpotifyToken()", "async function ensureSpotifyToken()"), race);
+  const reply = { json: async () => ({ access_token: "new", refresh_token: "r2", expires_in: 3600 }) };
+  let pending = vm.runInContext("refreshSpotifyToken()", race);
+  auth.spotifyToken = auth.spotifyRefreshToken = ""; answer(reply);
+  assert.equal(await pending, false); assert.equal(auth.spotifyToken, ""); assert.equal(auth.spotifyRefreshToken, "");
+  auth.spotifyToken = "old"; auth.spotifyRefreshToken = "r";
+  pending = vm.runInContext("refreshSpotifyToken()", race); answer(reply);
+  assert.equal(await pending, true); assert.equal(auth.spotifyToken, "new");
   kv.clear();
   // Two family members hold the same legacy record: withheld, not falsely attributed.
   const alice = device([legacy]), bob = device([legacy]);

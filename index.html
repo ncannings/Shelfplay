@@ -1329,16 +1329,19 @@ async function handleOAuthCallback() {
 }
 
 async function refreshSpotifyToken() {
-  if (!config.spotifyRefreshToken) return false;
+  const sent = config.spotifyRefreshToken;
+  if (!sent) return false;
 
   try {
     const r = await fetch('/api/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: config.spotifyRefreshToken })
+      body: JSON.stringify({ refresh_token: sent })
     });
 
     const data = await r.json();
+    // Disconnected (or refreshed elsewhere) while waiting: keep the newer state.
+    if (config.spotifyRefreshToken !== sent) return !!config.spotifyToken;
     if (data.access_token) {
       config.spotifyToken = data.access_token;
       if (data.refresh_token) config.spotifyRefreshToken = data.refresh_token;
@@ -2186,7 +2189,7 @@ async function buildPlaylist() {
     currentResult._origName = currentResult.name;
     currentResult.matchedTracks = matched;
     currentResult.trackUris = trackUris;
-    if (playlistInfo) {
+    if (playlistInfo && config.spotifyToken) {
       currentResult.playlistId = playlistInfo.id;
       currentResult.playlistUri = playlistInfo.uri;
       currentResult.playlistUrl = playlistInfo.url;
@@ -2758,6 +2761,7 @@ async function playOnDeviceDetail() {
     const playlistName = artistName ? `${albumTitle} — ${artistName}` : albumTitle;
     try {
       const pInfo = await createSpotifyPlaylist(playlistName, detailAlbum.trackUris);
+      if (!config.spotifyToken) throw new Error('Spotify was disconnected');
       detailAlbum.playlistId = pInfo.id;
       detailAlbum.playlistUri = pInfo.uri;
       detailAlbum.playlistUrl = pInfo.url;
