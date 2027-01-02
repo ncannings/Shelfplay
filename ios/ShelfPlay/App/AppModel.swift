@@ -64,10 +64,82 @@ final class AppModel {
         appleMusic = AppleMusicService()
         matcher = CoverMatcher(spotify: spotify, appleMusic: appleMusic)
         spotify.onRateLimited = { [weak self] in self?.show($0) }
-        Task { await appleMusic.refresh() }
+        if settings.serviceChosen, usesAppleMusic { Task { await appleMusic.refresh() } }
     }
 
     private var context: ModelContext { container.mainContext }
+    private var usesAppleMusic: Bool { settings.preferredService == .appleMusic }
+
+    // MARK: - Music service
+
+    /// One service at a time. Switching removes the other service's sign-in, links and artwork; albums stay.
+    func chooseService(_ service: MusicService) {
+        guard !settings.serviceChosen || service != settings.preferredService else { return }
+        settings.preferredService = service
+        settings.serviceChosen = true
+        if service != .spotify, spotifyAuth.isConnected || !settings.spotifyDeviceID.isEmpty || settings.saveToSpotifyLibrary { disconnectSpotify() }
+        if service == .appleMusic { Task { await appleMusic.refresh() } } else { appleMusic.stop() }
+        var kept: [String: ShelfAlbum] = [:]
+        for item in (try? context.fetch(FetchDescriptor<ShelfAlbum>())) ?? [] {
+            let album = item.result.keeping(service)
+            if let same = kept[album.libraryKey] {
+                // Two links to one album: they only differed by service.
+                var merged = same.result
+                merged.merge(album)
+                same.update(from: merged)
+                context.delete(item)
+            } else {
+                item.update(from: album)
+                kept[album.libraryKey] = item
+            }
+        }
+        try? context.save()
+        syncInBackground()
+        refillArtwork()
+    }
+
+    private var refilling = false
+
+    /// Looks up covers for records without one, after a switch, a scan or a family sync.
+    private func refillArtwork() {
+        guard !refilling else { return }
+        refilling = true
+        Task {
+            defer { refilling = false }
+            var tried = Set<String>()
+            while tried.count < 100,
+                  let album = shelf().first(where: { $0.image == nil && $0.catalogueSource == "other" && !tried.contains($0.libraryKey) }) {
+                tried.insert(album.libraryKey)
+                let service = settings.preferredService
+                guard let found = await artwork(for: album), settings.preferredService == service,
+                      var current = shelf().first(where: { $0.libraryKey == album.libraryKey }), current.image == nil else { continue }
+                current.image = found.image
+                current.imageLarge = found.imageLarge
+                current.artworkSource = "other"
+                current.appleMusicID = current.appleMusicID ?? found.appleMusicID
+                current.appleMusicURL = current.appleMusicURL ?? found.appleMusicURL
+                save(current)
+            }
+        }
+    }
+
+    private func artwork(for album: AlbumResult) async -> AlbumResult? {
+        let same = { (found: AlbumResult) in
+            TextNormalizer.normalize(found.name) == TextNormalizer.normalize(album.name) && TextNormalizer.similarity(found.artist, album.artist) > 0.5
+        }
+        if usesAppleMusic, let found = await Catalog.appleMusicAlbum(artist: album.artist, title: album.name), same(found) { return found }
+        if let mbid = album.mbid, let art = await Catalog.coverArt(mbid: mbid) {
+            var found = album
+            found.image = art.small
+            found.imageLarge = art.large
+            return found
+        }
+        return await Catalog.musicBrainzAlbums(term: "\(album.artist) \(album.name)", limit: 5).first(where: same)
+    }
+
+    private func appleMusicAlbum(upc: String) async -> AlbumResult? {
+        usesAppleMusic ? await Catalog.appleMusicAlbum(upc: upc) : nil
+    }
 
     func show(_ message: String) {
         toast = message
@@ -95,7 +167,7 @@ final class AppModel {
         busyMessage = "Looking up \(code)…"
         defer { busyMessage = nil }
         async let mbTask = Catalog.musicBrainzReleases(barcode: code)
-        async let amTask = Catalog.appleMusicAlbum(upc: code)
+        async let amTask = appleMusicAlbum(upc: code)
         async let spTask = spotify.albumByUPC(code)
         let (releases, appleMusic, spotifyHit) = await (mbTask, amTask, spTask)
 
@@ -158,14 +230,10 @@ final class AppModel {
         present(album)
     }
 
-    /// Album search across Apple Music (always) and Spotify (when connected).
+    /// Album lookup in the chosen service only.
     func lookup(artist: String, title: String) async -> AlbumResult? {
-        async let am = Catalog.appleMusicAlbum(artist: artist, title: title)
-        async let sp = spotify.findAlbum(matching: AlbumResult(name: title, artist: artist))
-        let (a, s) = await (am, sp)
-        guard var result = s ?? a else { return nil }
-        if let a, s != nil { result.merge(a) }
-        return result
+        if usesAppleMusic { return await Catalog.appleMusicAlbum(artist: artist, title: title) }
+        return await spotify.findAlbum(matching: AlbumResult(name: title, artist: artist))
     }
 
     // MARK: - Cover & search
@@ -175,7 +243,7 @@ final class AppModel {
         busyMessage = "Reading the cover…"
         defer { busyMessage = nil }
         do {
-            let outcome = try await matcher.identify(image, shelf: shelf()) { [weak self] in self?.busyMessage = $0 }
+            let outcome = try await matcher.identify(image, shelf: shelf(), service: settings.preferredService) { [weak self] in self?.busyMessage = $0 }
             present(outcome.best, alternatives: outcome.alternatives, note: outcome.note)
         } catch {
             status = "Not identified"
@@ -189,12 +257,11 @@ final class AppModel {
             await handleBarcode(text)
             return []
         }
-        async let am = Catalog.appleMusicAlbums(term: text, limit: 10)
-        async let sp = spotify.searchAlbums(query: text, limit: 5)
-        let (a, s) = await (am, sp)
+        var found = usesAppleMusic ? await Catalog.appleMusicAlbums(term: text, limit: 10) : await spotify.searchAlbums(query: text, limit: 5)
+        if found.isEmpty, !usesAppleMusic { found = await Catalog.musicBrainzAlbums(term: text) }
         var merged: [String: AlbumResult] = [:]
         var order: [String] = []
-        for album in s + a {
+        for album in found {
             let key = TextNormalizer.albumKey(artist: album.artist, title: album.name)
             if var existing = merged[key] { existing.merge(album); merged[key] = existing }
             else { merged[key] = album; order.append(key) }
@@ -212,13 +279,14 @@ final class AppModel {
         var album = album
         album.scannedAt = .now
         let saved = save(album)
-        sheet = .result(ResultPresentation(album: saved, alternatives: alternatives, note: note))
+        sheet = .result(ResultPresentation(album: saved, alternatives: alternatives.map { $0.keeping(settings.preferredService) }, note: note))
         status = "Album found"
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if settings.saveToSpotifyLibrary, let uri = saved.spotifyURI {
             Task { await spotify.saveAlbumToLibrary(uri: uri) }
         }
         syncInBackground()
+        if saved.image == nil { refillArtwork() }
     }
 
     func shelf() -> [AlbumResult] {
@@ -228,6 +296,8 @@ final class AppModel {
     /// Upsert into the shelf, merging with any existing entry for the same record.
     @discardableResult
     func save(_ album: AlbumResult) -> AlbumResult {
+        // A lookup may finish after the user switched service.
+        let album = album.keeping(settings.preferredService)
         let all = (try? context.fetch(FetchDescriptor<ShelfAlbum>())) ?? []
         var merged = album
         if let existing = all.first(where: { $0.matches(album) }) {
@@ -282,28 +352,31 @@ final class AppModel {
 
     // MARK: - Playback
 
-    func play(_ album: AlbumResult, on service: MusicService? = nil) async -> Bool {
-        let service = service ?? settings.preferredService
+    /// Plays here or on the chosen speaker, or hands over to the service's app. True if it's playing.
+    func play(_ album: AlbumResult) async -> Bool {
         if album.coverPrint != nil, !album.coverPrintConfirmed {
             var confirmed = album
             confirmed.coverPrintConfirmed = true
             save(confirmed)
         }
         do {
-            switch service {
+            switch settings.preferredService {
+            case .youtubeMusic:
+                openInYouTubeMusic(album)
+                return false
             case .appleMusic:
                 try await appleMusic.play(album)
                 status = "Playing on Apple Music"
             case .spotify:
                 guard spotify.isConnected, !settings.spotifyDeviceID.isEmpty else {
                     await openInSpotify(album)
-                    return true
+                    return false
                 }
                 var body: [String: Any]
                 if let uris = album.trackURIs, !uris.isEmpty { body = ["uris": uris] }
                 else if let p = album.playlistURI { body = ["context_uri": p] }
                 else if let uri = album.spotifyURI { body = ["context_uri": uri] }
-                else { await openInSpotify(album); return true }
+                else { await openInSpotify(album); return false }
                 try await spotify.play(deviceID: settings.spotifyDeviceID, deviceName: settings.spotifyDeviceName, body: body).get()
                 status = "Playing on \(settings.spotifyDeviceName.isEmpty ? "Spotify" : settings.spotifyDeviceName)"
             }
@@ -386,7 +459,7 @@ final class AppModel {
                 }
             }
         }
-        if appleMusic.isAuthorized {
+        if usesAppleMusic, appleMusic.isAuthorized {
             progress("Matching on Apple Music…")
             tracks = await appleMusic.matchSongs(tracks)
         }
@@ -432,17 +505,14 @@ final class AppModel {
                 if let existing = local.first(where: { $0.isSameRecord(as: album) }) {
                     var merged = existing
                     merged.merge(album)
-                    // Playlists belong to each member's own Spotify account.
-                    merged.playlistURI = existing.playlistURI
                     save(merged)
                 } else {
-                    var a = album
-                    a.playlistID = nil; a.playlistURI = nil; a.playlistURL = nil
-                    save(a)
+                    save(album)
                     added += 1
                 }
             }
             let total = try await FamilySync.save(code: settings.familyCode, library: shelf())
+            refillArtwork()
             return "Synced — \(added) new, \(total) on the family shelf"
         } catch {
             return error.localizedDescription

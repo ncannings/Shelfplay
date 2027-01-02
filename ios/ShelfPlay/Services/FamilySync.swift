@@ -24,15 +24,16 @@ enum FamilySync {
 
     static func save(code: String, library: [AlbumResult]) async throws -> Int {
         guard let base = AppConfig.apiBase else { throw SyncError.notConfigured }
-        // Feature prints are device-local; don't upload them.
+        // Members may use different music services, so only facts about the release are shared:
+        // no service links, artwork or playlists. Feature prints are device-local.
         let entries: [[String: Any]] = library.compactMap { album in
-            var a = album
+            var a = album.keeping(nil)
             a.coverPrint = nil
-            // Playlists belong to one member's own Spotify account.
-            a.playlistID = nil; a.playlistURI = nil; a.playlistURL = nil
+            a.matchedTracks = nil
+            a.totalTracks = nil
             guard let data = try? JSONEncoder().encode(a),
                   var obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-            obj["id"] = album.libraryKey
+            obj["id"] = a.libraryKey
             return obj
         }
         var req = URLRequest(url: base.appending(path: "api/library/save"), timeoutInterval: 10)
@@ -52,6 +53,6 @@ enum FamilySync {
         c.queryItems = [URLQueryItem(name: "family_code", value: code)]
         let (data, resp) = try await URLSession.shared.data(from: c.url!)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw SyncError.server("Couldn’t load family library") }
-        return (try? JSONDecoder().decode([AlbumResult].self, from: data)) ?? []
+        return ((try? JSONDecoder().decode([AlbumResult].self, from: data)) ?? []).map { $0.keeping(nil) }
     }
 }

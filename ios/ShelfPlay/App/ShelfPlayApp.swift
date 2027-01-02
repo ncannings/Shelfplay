@@ -14,7 +14,9 @@ struct ShelfPlayApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ScannerView()
+            Group {
+                if model.settings.serviceChosen { ScannerView() } else { ServicePicker() }
+            }
                 .environment(model)
                 .modelContainer(container)
                 .preferredColorScheme(.dark)

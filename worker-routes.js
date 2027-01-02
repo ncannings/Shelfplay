@@ -130,7 +130,30 @@
     }
 
     // ─── Library save (family code) ─────────────────────────────────
-    // Merges incoming library with existing cloud library (one entry per album, with or without a Spotify link)
+    // Members may use different music services, so the shelf holds facts about the release only:
+    // no Spotify, Apple Music or YouTube Music links, IDs, artwork or playlists. Each app finds its own.
+    const sharedAlbums = list => (Array.isArray(list) ? list : []).map(a => {
+      const text = v => v == null || (typeof v === 'string' && v.length <= 500);
+      if (!a || typeof a !== 'object' || typeof a.name !== 'string' || !a.name.trim() ||
+        !['name', 'artist', 'year'].every(f => text(a[f]))) return null;
+      const r = { name: a.name, artist: a.artist || '', year: a.year || '', catalogueSource: 'other' };
+      if (typeof a.barcode === 'string' && /^\d{6,14}$/.test(a.barcode)) r.barcode = a.barcode;
+      if (typeof a.mbid === 'string' && /^[0-9a-f-]{36}$/i.test(a.mbid)) r.mbid = a.mbid;
+      if (typeof a.mbTitle === 'string' && a.mbTitle.trim() && text(a.mbTitle)) r.mbTitle = a.mbTitle;
+      if (Number.isInteger(a.mbTrackCount)) r.mbTrackCount = a.mbTrackCount;
+      // The release's own title, where we have it, rather than a service's version of it.
+      if (r.barcode && r.mbTitle && (a.uri || a.catalogueSource === 'spotify')) r.name = r.mbTitle;
+      for (const f of ['image', 'imageLarge']) {
+        if (typeof a[f] === 'string' && a[f].length <= 1000 && /^https:\/\/(?:[a-z0-9-]+\.)*(?:coverartarchive|archive)\.org\//i.test(a[f])) r[f] = a[f];
+      }
+      if (r.image || r.imageLarge) r.artworkSource = 'other';
+      r.source = ['barcode', 'cover', 'search'].includes(a.source) ? a.source : 'barcode';
+      r.scannedAt = typeof a.scannedAt === 'string' && !isNaN(new Date(a.scannedAt)) ? a.scannedAt : new Date().toISOString();
+      r.id = r.barcode ? 'barcode:' + r.barcode.replace(/^0+/, '') : ('local:' + r.artist + ':' + r.name).toLowerCase();
+      return r;
+    }).filter(Boolean);
+
+    // Merges incoming library with existing cloud library, one entry per album.
     if (path === '/api/library/save' && request.method === 'POST') {
       try {
         const { family_code, library_data } = await request.json();
@@ -146,110 +169,31 @@
         let cloudLib = [];
         try { cloudLib = JSON.parse(existing || '[]'); } catch(e) {}
 
-        const displayFields = ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource'];
-        const incoming = Array.isArray(library_data) ? library_data : [];
-        // Only a well-formed confirmed record may replace what the family already has.
-        const text = v => v == null || (typeof v === 'string' && v.length <= 500);
-        const image = (u, spotify) => u == null || (typeof u === 'string' && u.length <= 1000 && /^https:\/\//i.test(u) &&
-          (!spotify || /^https:\/\/(?:[^/@]+\.)?(?:scdn\.co|spotifycdn\.com)\//i.test(u)));
-        const spotifyAlbum = u => typeof u === 'string' && /^spotify:album:[A-Za-z0-9]{22}$/.test(u);
-        const confirmed = a => ['spotify', 'other'].includes(a.catalogueSource) &&
-          (!a.uri || spotifyAlbum(a.uri)) && ['name', 'artist', 'year'].every(f => text(a[f])) &&
-          [a.image, a.imageLarge].every(u => image(u, a.artworkSource === 'spotify')) &&
-          (a.totalTracks == null || Number.isInteger(a.totalTracks));
-        // Fields one copy of an album can add to another. Every link is checked: members' apps open them.
-        const extras = {
-          appleMusicId: v => typeof v === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(v),
-          appleMusicUrl: v => typeof v === 'string' && v.length <= 1000 && /^https:\/\/(?:music|geo\.music|itunes)\.apple\.com\//i.test(v),
-          barcode: v => typeof v === 'string' && /^\d{6,14}$/.test(v),
-          mbid: v => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v),
-          mbTitle: v => typeof v === 'string' && v.length <= 500,
-          mbTrackCount: v => Number.isInteger(v),
-        };
-        const legacy = a => !!a.uri && !a.catalogueSource;
-        const nameKey = a => (a.artist || '') + ':' + a.name;
-        const keyFor = a => a.uri || (a.appleMusicId ? 'applemusic:album:' + a.appleMusicId : ('local:' + nameKey(a)).toLowerCase());
-        const upc = v => String(v).replace(/^0+/, ''); // UPC-A and EAN-13 differ by a leading zero
-
-        // Apple Music-only and MusicBrainz-only records have no Spotify link: rebuild them from checked fields.
-        const withoutSpotify = a => {
-          if (typeof a.name !== 'string' || !a.name.trim() || a.catalogueSource === 'spotify' ||
-            !['name', 'artist', 'year'].every(f => text(a[f]))) return null;
-          const r = { name: a.name, artist: a.artist || '', year: a.year || '', catalogueSource: 'other' };
-          for (const f of ['image', 'imageLarge']) if (a[f] && image(a[f]) && a.artworkSource !== 'spotify') r[f] = a[f];
-          if (r.image || r.imageLarge) r.artworkSource = 'other';
-          if (Number.isInteger(a.totalTracks)) r.totalTracks = a.totalTracks;
-          for (const f in extras) if (extras[f](a[f])) r[f] = a[f];
-          if (Array.isArray(a.matchedTracks) && a.matchedTracks.length <= 500) r.matchedTracks = a.matchedTracks;
-          r.source = ['barcode', 'cover', 'search'].includes(a.source) ? a.source : 'barcode';
-          r.scannedAt = typeof a.scannedAt === 'string' && !isNaN(new Date(a.scannedAt)) ? a.scannedAt : new Date().toISOString();
-          r.id = keyFor(r);
-          return r;
-        };
-
-        // Same rule as the apps: Spotify link, Apple Music ID or barcode; name only if neither side has an ID.
-        const sameAlbum = (a, b) => {
-          if (a.uri && b.uri) return a.uri === b.uri;
-          if (a.appleMusicId && a.appleMusicId === b.appleMusicId) return true;
-          if (a.barcode && b.barcode && upc(a.barcode) === upc(b.barcode)) return true;
-          const noId = r => !r.uri && !r.appleMusicId;
-          return noId(a) && noId(b) && nameKey(a).toLowerCase() === nameKey(b).toLowerCase();
-        };
-        const index = new Map();
-        const keys = a => [a.uri && 'u' + a.uri, a.appleMusicId && 'a' + a.appleMusicId,
-          a.barcode && 'b' + upc(a.barcode), 'n' + nameKey(a).toLowerCase()].filter(Boolean);
-        const remember = a => { for (const k of keys(a)) { if (!index.has(k)) index.set(k, new Set()); index.get(k).add(a); } };
-        cloudLib = (Array.isArray(cloudLib) ? cloudLib : []).filter(a => a && typeof a === 'object');
-        cloudLib.forEach(remember);
-        const absorbed = new Set();
-
-        // Copy what `known` lacks. Its title and artwork stay as they are, so catalogues never mix.
-        const fillGaps = (known, from) => {
-          if (!known.uri && spotifyAlbum(from.uri)) {
-            known.catalogueSource = known.catalogueSource || 'other';
-            known.uri = from.uri;
-            known.id = from.uri;
+        // Same rule as the apps: by barcode if both have one, otherwise by artist and title.
+        // UPC-A and EAN-13 differ by a leading zero.
+        const upc = a => a.barcode && a.barcode.replace(/^0+/, '');
+        const nameKey = a => (a.artist + ':' + a.name).toLowerCase();
+        const byBarcode = new Map(), byName = new Map(), merged = [];
+        const add = album => {
+          const sameName = byName.get(nameKey(album)) || [];
+          const known = byBarcode.get(upc(album)) || sameName.find(k => !k.barcode || !album.barcode);
+          if (known) {
+            for (const f of ['barcode', 'mbid', 'mbTitle', 'mbTrackCount', 'image', 'imageLarge', 'artworkSource', 'year']) known[f] = known[f] || album[f];
+            if (known.barcode) { byBarcode.set(upc(known), known); known.id = 'barcode:' + upc(known); }
+            return false;
           }
-          for (const f in extras) if (known[f] == null && extras[f](from[f])) known[f] = from[f];
+          merged.push(album);
+          if (album.barcode) byBarcode.set(upc(album), album);
+          byName.set(nameKey(album), [...sameName, album]);
+          return true;
         };
-
-        let added = 0;
-        for (const item of incoming) {
-          if (!item || typeof item !== 'object') continue;
-          const album = item.uri ? item : withoutSpotify(item);
-          if (!album) continue;
-          if (album.appleMusicUrl && !extras.appleMusicUrl(album.appleMusicUrl)) delete album.appleMusicUrl;
-          const matches = [...new Set(keys(album).flatMap(k => [...(index.get(k) || [])]))]
-            .filter(k => !absorbed.has(k) && sameAlbum(k, album));
-          if (!matches.length) {
-            cloudLib.push(album);
-            remember(album);
-            added++;
-            continue;
-          }
-          const known = matches.find(k => k.uri && k.uri === album.uri) || matches.find(k => k.uri) || matches[0];
-          if (legacy(known) && confirmed(album)) {
-            // A member rescanned a legacy record: share its confirmed source with the family.
-            // Copy as a set, so names and artwork never mix catalogues.
-            for (const f of displayFields) known[f] = album[f] ?? null;
-          }
-          fillGaps(known, album);
-          // This record links entries that were stored separately: keep one.
-          for (const other of matches) {
-            if (other === known || other.uri) continue;
-            fillGaps(known, other);
-            absorbed.add(other);
-          }
-          remember(known);
-        }
-        if (absorbed.size) cloudLib = cloudLib.filter(a => !absorbed.has(a));
+        sharedAlbums(cloudLib).forEach(add);
+        const added = sharedAlbums(library_data).filter(add).length;
+        cloudLib = merged;
 
         // Sort by scannedAt desc, cap at 1000
         cloudLib.sort((a, b) => new Date(b.scannedAt || 0) - new Date(a.scannedAt || 0));
         if (cloudLib.length > 1000) cloudLib = cloudLib.slice(0, 1000);
-
-        // Playlists belong to one member's own Spotify account. Older apps still send them, so drop them here.
-        for (const a of cloudLib) { delete a.playlistId; delete a.playlistUri; delete a.playlistUrl; }
 
         await env.SHELFPLAY_KV.put(kvKey, JSON.stringify(cloudLib));
         return new Response(JSON.stringify({ ok: true, total: cloudLib.length, added }), {
@@ -272,7 +216,10 @@
           });
         }
         const data = await env.SHELFPLAY_KV.get('family:' + familyCode);
-        return new Response(data || '[]', {
+        // Shelves saved by older versions still hold service links: never pass them on.
+        let stored = [];
+        try { stored = JSON.parse(data || '[]'); } catch(e) {}
+        return new Response(JSON.stringify(sharedAlbums(stored)), {
           headers: { 'Content-Type': 'application/json', ...corsHeaders },
         });
       } catch (e) {
@@ -287,7 +234,7 @@
       const manifest = JSON.stringify({
         name: 'ShelfPlay',
         short_name: 'ShelfPlay',
-        description: 'Scan vinyl records and CDs, build your shelf, and play on Spotify',
+        description: 'Scan vinyl records and CDs, build your shelf, and find albums in your music app',
         start_url: '/app',
         scope: '/',
         display: 'standalone',

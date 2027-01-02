@@ -3,7 +3,7 @@ import Foundation
 /// Unauthenticated catalog lookups: MusicBrainz, Cover Art Archive and the iTunes Search API
 /// (whose album IDs are Apple Music catalog IDs).
 enum Catalog {
-    private static func get(_ url: URL, timeout: TimeInterval = 8) async -> Data? {
+    private static func fetch(_ url: URL, timeout: TimeInterval) async -> (status: Int, data: Data?) {
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.setValue(AppConfig.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -12,13 +12,39 @@ enum Catalog {
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else {
                 MatchTrace.write("HTTP \(status) from \(url.host() ?? "")\(url.path())")
-                return nil
+                return (status, nil)
             }
-            return data
+            return (status, data)
         } catch {
             MatchTrace.write("Request failed \(url.host() ?? ""): \(error.localizedDescription)")
-            return nil
+            return (0, nil)
         }
+    }
+
+    private static func get(_ url: URL, timeout: TimeInterval = 8) async -> Data? {
+        await fetch(url, timeout: timeout).data
+    }
+
+    /// MusicBrainz allows about one request a second and answers 503 when busy.
+    private actor Turnstile {
+        private var next = Date.distantPast
+        func wait() async {
+            let at = max(Date.now, next)
+            next = at.addingTimeInterval(1.1)
+            try? await Task.sleep(for: .seconds(at.timeIntervalSinceNow))
+        }
+    }
+    private static let musicBrainzTurnstile = Turnstile()
+
+    private static func musicBrainz(_ path: String, _ q: [String: String], timeout: TimeInterval = 8) async -> Data? {
+        for _ in 0..<3 {
+            await musicBrainzTurnstile.wait()
+            if Task.isCancelled { return nil }
+            let (status, data) = await fetch(url("https://musicbrainz.org/ws/2/\(path)", q), timeout: timeout)
+            if let data { return data }
+            if status != 503 { return nil }
+        }
+        return nil
     }
 
     private static func url(_ base: String, _ q: [String: String]) -> URL {
@@ -46,7 +72,7 @@ enum Catalog {
 
     /// Unique (by title+artist) releases for a barcode.
     static func musicBrainzReleases(barcode: String) async -> [MBRelease] {
-        guard let data = await get(url("https://musicbrainz.org/ws/2/release/", ["query": "barcode:\(barcode)", "fmt": "json", "limit": "10"])),
+        guard let data = await musicBrainz("release/", ["query": "barcode:\(barcode)", "fmt": "json", "limit": "10"]),
               let s = try? JSONDecoder().decode(MBSearch.self, from: data) else { return [] }
         var seen = Set<String>()
         return (s.releases ?? []).compactMap { r in
@@ -57,6 +83,57 @@ enum Catalog {
                                 format: r.media?.first?.format ?? "")
             return seen.insert((rel.title + "|" + rel.artist).lowercased()).inserted ? rel : nil
         }
+    }
+
+    // Album search for people who don't use Apple Music. Covers come from the Cover Art Archive.
+
+    /// Every word has to appear in the album title or the artist.
+    static func musicBrainzAlbums(term: String, limit: Int = 10) async -> [AlbumResult] {
+        let words = Array(TextNormalizer.tokens(term).prefix(8))
+        return await musicBrainzAlbums(words.map { "(releasegroup:\($0) OR artist:\($0))" }.joined(separator: " AND "), words: words, limit: limit)
+    }
+
+    /// At least one title word and one artist word are among `words` (for noisy cover text).
+    static func musicBrainzAlbums(anyOf words: [String], limit: Int = 10) async -> [AlbumResult] {
+        let words = Array(words.prefix(12))
+        guard !words.isEmpty else { return [] }
+        let any = { (field: String) in "(" + words.map { "\(field):\($0)" }.joined(separator: " OR ") + ")" }
+        return await musicBrainzAlbums(any("releasegroup") + " AND " + any("artist"), words: words, limit: limit)
+    }
+
+    private static func musicBrainzAlbums(_ query: String, words: [String], limit: Int) async -> [AlbumResult] {
+        struct R: Decodable {
+            struct Credit: Decodable { let name: String; let joinphrase: String? }
+            struct Release: Decodable { let id: String }
+            struct Group: Decodable {
+                let id: String; let title: String; let date: String?
+                let credit: [Credit]?; let releases: [Release]?; let secondary: [String]?
+                enum CodingKeys: String, CodingKey {
+                    case id, title, releases
+                    case date = "first-release-date", credit = "artist-credit", secondary = "secondary-types"
+                }
+            }
+            let groups: [Group]?
+            enum CodingKeys: String, CodingKey { case groups = "release-groups" }
+        }
+        guard !query.isEmpty,
+              let data = await musicBrainz("release-group", ["query": query, "fmt": "json", "limit": "25"]),
+              let r = try? JSONDecoder().decode(R.self, from: data) else { return [] }
+        // MusicBrainz ranks tributes and compilations first. The album people mean has the fewest extra
+        // words and has been released the most often.
+        let wanted = Set(words)
+        let ranked = (r.groups ?? []).map { g -> (album: AlbumResult, score: Double) in
+            let artist = (g.credit ?? []).map { $0.name + ($0.joinphrase ?? "") }.joined()
+            var album = AlbumResult(name: g.title, artist: artist, year: String((g.date ?? "").prefix(4)))
+            album.image = URL(string: "https://coverartarchive.org/release-group/\(g.id)/front-250")
+            album.imageLarge = URL(string: "https://coverartarchive.org/release-group/\(g.id)/front-500")
+            album.artworkSource = "other"
+            let own = Set(TextNormalizer.tokens("\(g.title) \(artist)"))
+            let fit = own.isEmpty ? 0 : Double(own.intersection(wanted).count) / Double(own.count)
+            let score = 2 * fit + log10(Double(1 + (g.releases?.count ?? 0))) / 2 - ((g.secondary ?? []).isEmpty ? 0 : 0.5)
+            return (album, score)
+        }
+        return ranked.sorted { $0.score > $1.score }.prefix(limit).map(\.album)
     }
 
     static func musicBrainzTracks(mbid: String) async -> [MatchedTrack] {
@@ -70,7 +147,7 @@ enum Catalog {
             let artistCredit: [Credit]?
             enum CodingKeys: String, CodingKey { case media; case artistCredit = "artist-credit" }
         }
-        guard let data = await get(url("https://musicbrainz.org/ws/2/release/\(mbid)", ["inc": "recordings artist-credits", "fmt": "json"]), timeout: 10),
+        guard let data = await musicBrainz("release/\(mbid)", ["inc": "recordings artist-credits", "fmt": "json"], timeout: 10),
               let r = try? JSONDecoder().decode(R.self, from: data) else { return [] }
         return (r.media ?? []).flatMap { m in
             (m.tracks ?? []).map { t in

@@ -25,14 +25,15 @@ struct AlbumDetailView: View {
     @State private var confirmDelete = false
 
     private var preferred: MusicService { model.settings.preferredService }
-    private var other: MusicService { preferred == .appleMusic ? .spotify : .appleMusic }
+    /// Playing the disc's own tracklist needs a catalogue to match it in.
+    private var canMatchTracks: Bool { album.mbid != nil && (preferred == .appleMusic || model.spotify.isConnected) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 playControls
-                if album.mbid != nil { editionCard }
+                if canMatchTracks { editionCard }
                 if let presentation, !presentation.alternatives.isEmpty { alternatives(presentation) }
                 trackList
                 if fromLibrary {
@@ -112,29 +113,26 @@ struct AlbumDetailView: View {
                 spotifyDeviceMenu
             }
 
-            HStack(spacing: 10) {
-                ForEach([preferred, other]) { service in
-                    Button { openIn(service) } label: {
-                        Label(service.displayName, systemImage: "arrow.up.forward.app")
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                }
+            if preferred == .appleMusic, model.appleMusic.canPlayCatalog {
+                openButton { model.appleMusic.openInMusicApp(album) }
+            } else if preferred == .spotify, model.spotify.isConnected, !model.settings.spotifyDeviceID.isEmpty {
+                openButton { Task { await model.openInSpotify(album) } }
             }
-            .buttonStyle(.bordered)
-            .font(.subheadline.weight(.medium))
-
-            Button { model.openInYouTubeMusic(album) } label: {
-                Label("YouTube Music", systemImage: "arrow.up.forward.app")
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-            }
-            .buttonStyle(.bordered)
-            .font(.subheadline.weight(.medium))
         }
     }
 
+    private func openButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label("Open in \(preferred.displayName)", systemImage: "arrow.up.forward.app")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
+        .buttonStyle(.bordered)
+        .font(.subheadline.weight(.medium))
+    }
+
     private var playLabel: String {
+        if preferred == .youtubeMusic { return "Find in YouTube Music" }
         if preferred == .spotify, model.spotify.isConnected, !model.settings.spotifyDeviceName.isEmpty {
             return "Play on \(model.settings.spotifyDeviceName)"
         }
@@ -269,24 +267,22 @@ struct AlbumDetailView: View {
 
     private func loadTracks() async {
         guard album.matchedTracks == nil else { return }
-        if let id = album.appleMusicID {
-            tracks = await Catalog.appleMusicTracks(albumID: id)
-        }
-        if tracks.isEmpty, let uri = album.spotifyURI, model.spotify.isConnected {
+        if preferred == .appleMusic {
+            if let id = album.appleMusicID {
+                tracks = await Catalog.appleMusicTracks(albumID: id)
+            } else if let found = await Catalog.appleMusicAlbum(artist: album.artist, title: album.name),
+                      TextNormalizer.similarity(found.artist, album.artist) > 0.5 {
+                album.merge(found)
+                model.save(album)
+                tracks = await Catalog.appleMusicTracks(albumID: found.appleMusicID ?? "")
+            }
+        } else if let uri = album.spotifyURI, model.spotify.isConnected {
             tracks = await model.spotify.albumTracks(uri: uri)
         }
-        if tracks.isEmpty, album.appleMusicID == nil, let found = await Catalog.appleMusicAlbum(artist: album.artist, title: album.name),
-           TextNormalizer.similarity(found.artist, album.artist) > 0.5 {
-            album.merge(found)
-            model.save(album)
-            tracks = await Catalog.appleMusicTracks(albumID: found.appleMusicID ?? "")
-        }
-    }
-
-    private func openIn(_ service: MusicService) {
-        switch service {
-        case .appleMusic: model.appleMusic.openInMusicApp(album)
-        case .spotify: Task { await model.openInSpotify(album) }
+        if tracks.isEmpty, let mbid = album.mbid {
+            tracks = await Catalog.musicBrainzTracks(mbid: mbid).enumerated().map { i, t in
+                TrackRow(id: "\(i)", number: t.position ?? i + 1, title: t.title, durationMs: nil)
+            }
         }
     }
 }

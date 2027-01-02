@@ -25,7 +25,7 @@ enum CoverMatchError: LocalizedError {
 /// 1. Vision finds and flattens the sleeve, reads its text and computes a visual feature print.
 /// 2. Covers already on your shelf are recognised instantly by feature-print distance.
 /// 3. Apple Intelligence (Foundation Models) interprets the OCR into artist/title hypotheses.
-/// 4. Hypotheses are searched in Apple Music (and Spotify, if connected).
+/// 4. Hypotheses are searched in the user's own service: Apple Music, or MusicBrainz (and Spotify, if connected).
 /// 5. Candidates are re-ranked by text agreement and by how closely their artwork matches the photo.
 @MainActor
 final class CoverMatcher {
@@ -44,7 +44,7 @@ final class CoverMatcher {
         var score: Double = 0
     }
 
-    func identify(_ photo: UIImage, shelf: [AlbumResult], progress: (String) -> Void) async throws -> CoverMatchOutcome {
+    func identify(_ photo: UIImage, shelf: [AlbumResult], service: MusicService, progress: (String) -> Void) async throws -> CoverMatchOutcome {
         guard let image = CoverImageProcessor.normalized(photo) else { throw CoverMatchError.unreadableImage }
 
         progress("Finding the sleeve…")
@@ -76,7 +76,7 @@ final class CoverMatcher {
         log.write("Guesses (model: \(usedModel)): \(guesses.map { "\($0.artist) / \($0.title)" }.joined(separator: "; "))")
 
         progress("Searching the catalogue…")
-        var candidates = await search(guesses: guesses, lines: lines)
+        var candidates = await search(guesses: guesses, lines: lines, service: service)
         guard !candidates.isEmpty else { throw CoverMatchError.noCandidates(lines.map(\.text)) }
 
         // Text agreement with what's printed on the sleeve and with the model's readings.
@@ -162,7 +162,7 @@ final class CoverMatcher {
         return best.0
     }
 
-    private func search(guesses: [AlbumGuess], lines: [OCRLine]) async -> [Candidate] {
+    private func search(guesses: [AlbumGuess], lines: [OCRLine], service: MusicService) async -> [Candidate] {
         func term(_ g: AlbumGuess) -> String { g.artist == g.title ? g.artist : "\(g.artist) \(g.title)" }
         var albumTerms = guesses.prefix(3).map(term)
         if let top = guesses.first, !top.title.isEmpty, !albumTerms.contains(top.title) { albumTerms.append(top.title) }
@@ -172,20 +172,30 @@ final class CoverMatcher {
         let musicKitTerm = primary.map(term)
 
         var found: [AlbumResult] = []
-        await withTaskGroup(of: [AlbumResult].self) { group in
-            for t in albumTerms {
-                group.addTask { await Catalog.appleMusicAlbums(term: t, limit: 5) }
+        if service == .appleMusic {
+            await withTaskGroup(of: [AlbumResult].self) { group in
+                for t in albumTerms {
+                    group.addTask { await Catalog.appleMusicAlbums(term: t, limit: 5) }
+                }
+                if let songTerm {
+                    group.addTask { await Catalog.appleMusicAlbumsViaSongs(term: songTerm) }
+                }
+                for await batch in group { found += batch }
             }
-            if let songTerm {
-                group.addTask { await Catalog.appleMusicAlbumsViaSongs(term: songTerm) }
+            log.write("iTunes candidates: \(found.count) from album terms \(albumTerms) + song term \(songTerm ?? "-")")
+            if let musicKitTerm {
+                let mk = await appleMusic.searchAlbums(term: musicKitTerm)
+                log.write("MusicKit candidates: \(mk.count) (authorized: \(appleMusic.isAuthorized))")
+                found += mk
             }
-            for await batch in group { found += batch }
-        }
-        log.write("iTunes candidates: \(found.count) from album terms \(albumTerms) + song term \(songTerm ?? "-")")
-        if let musicKitTerm {
-            let mk = await appleMusic.searchAlbums(term: musicKitTerm)
-            log.write("MusicKit candidates: \(mk.count) (authorized: \(appleMusic.isAuthorized))")
-            found += mk
+        } else {
+            // One request a second: the best few readings, then whatever words are on the sleeve.
+            for t in albumTerms.prefix(3) { found += await Catalog.musicBrainzAlbums(term: t, limit: 5) }
+            if found.isEmpty {
+                var seen = Set<String>()
+                found = await Catalog.musicBrainzAlbums(anyOf: lines.prefix(6).flatMap { TextNormalizer.tokens($0.text) }.filter { seen.insert($0).inserted })
+            }
+            log.write("MusicBrainz candidates: \(found.count) from \(albumTerms)")
         }
         if spotify.isConnected {
             for g in guesses.prefix(2) {

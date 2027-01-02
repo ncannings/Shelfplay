@@ -9,6 +9,10 @@ final class AppSettings {
     var preferredService: MusicService {
         didSet { defaults.set(preferredService.rawValue, forKey: "preferredService") }
     }
+    /// False until the user has picked a service; the picker is shown first.
+    var serviceChosen: Bool {
+        didSet { defaults.set(serviceChosen, forKey: "serviceChosen") }
+    }
     var spotifyDeviceID: String {
         didSet { defaults.set(spotifyDeviceID, forKey: "spotifyDeviceID") }
     }
@@ -36,6 +40,7 @@ final class AppSettings {
 
     init() {
         preferredService = MusicService(rawValue: defaults.string(forKey: "preferredService") ?? "") ?? .appleMusic
+        serviceChosen = defaults.bool(forKey: "serviceChosen")
         spotifyDeviceID = defaults.string(forKey: "spotifyDeviceID") ?? ""
         spotifyDeviceName = defaults.string(forKey: "spotifyDeviceName") ?? ""
         saveToSpotifyLibrary = defaults.bool(forKey: "saveToSpotifyLibrary")

@@ -11,17 +11,32 @@ struct SettingsView: View {
     @State private var versionTaps = 0
     @State private var askingCode = false
     @State private var accessCode = ""
+    @State private var switchingTo: MusicService?
 
     var body: some View {
         @Bindable var settings = model.settings
         NavigationStack {
             Form {
                 Section {
-                    Picker("Play with", selection: $settings.preferredService) {
+                    Picker("Music service", selection: Binding(
+                        get: { settings.preferredService },
+                        set: { service in
+                            if model.spotifyAuth.isConnected, service != .spotify { switchingTo = service }
+                            else { model.chooseService(service) }
+                        })) {
                         ForEach(MusicService.allCases) { Text($0.displayName).tag($0) }
                     }
-                } header: { Text("Playback") }
+                } footer: {
+                    Text("ShelfPlay uses one service at a time. Switching removes the other service’s links and artwork from this iPhone. Your albums stay on the shelf.")
+                }
+                .confirmationDialog("Switch to \(switchingTo?.displayName ?? "")?", isPresented: Binding(get: { switchingTo != nil }, set: { if !$0 { switchingTo = nil } }),
+                                    titleVisibility: .visible, presenting: switchingTo) { service in
+                    Button("Disconnect Spotify and switch", role: .destructive) { model.chooseService(service) }
+                } message: { _ in
+                    Text("This disconnects Spotify and removes its links from this iPhone.")
+                }
 
+                if settings.preferredService == .appleMusic {
                 Section {
                     LabeledContent("Status", value: model.appleMusic.statusText)
                     if !model.appleMusic.isAuthorized {
@@ -30,7 +45,9 @@ struct SettingsView: View {
                 } header: { Text("Apple Music") } footer: {
                     Text("With an Apple Music subscription, records play right inside ShelfPlay.")
                 }
+                }
 
+                if settings.preferredService == .spotify {
                 Section {
                     if !spotifyAvailable {
                         Text("Albums open in the Spotify app.")
@@ -72,6 +89,7 @@ struct SettingsView: View {
                     }
                 }
                 .task { if model.spotifyAuth.isConnected { await model.refreshSpotifyDevices() } }
+                }
 
                 Section {
                     LabeledContent("Apple Intelligence", value: CoverReader.statusText)
@@ -128,7 +146,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task { await model.appleMusic.refresh() }
+            .task { if model.settings.preferredService == .appleMusic { await model.appleMusic.refresh() } }
             .alert("Access code", isPresented: $askingCode) {
                 SecureField("Code", text: $accessCode)
                 Button("Unlock") {

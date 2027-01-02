@@ -4,10 +4,17 @@ enum ScanSource: String, Codable, Hashable {
     case barcode, cover, search
 }
 
+/// Each person uses one service. ShelfPlay shows that service's links and content only.
 enum MusicService: String, Codable, CaseIterable, Identifiable {
-    case appleMusic, spotify
+    case appleMusic, spotify, youtubeMusic
     var id: String { rawValue }
-    var displayName: String { self == .appleMusic ? "Apple Music" : "Spotify" }
+    var displayName: String {
+        switch self {
+        case .appleMusic: "Apple Music"
+        case .spotify: "Spotify"
+        case .youtubeMusic: "YouTube Music"
+        }
+    }
 }
 
 /// One track from the physical release (MusicBrainz), matched against streaming catalogs.
@@ -121,6 +128,36 @@ struct AlbumResult: Codable, Hashable, Identifiable {
         if let b = barcode, b == r.barcode { return true }
         if let id = appleMusicID, id == r.appleMusicID { return true }
         return TextNormalizer.albumKey(artist: artist, title: name) == TextNormalizer.albumKey(artist: r.artist, title: r.name)
+    }
+
+    /// A copy without any other service's links, IDs, names or artwork. `nil` keeps facts about the release only.
+    func keeping(_ service: MusicService?) -> AlbumResult {
+        func from(_ url: URL?, _ hosts: [String]) -> Bool {
+            guard let host = url?.host?.lowercased() else { return false }
+            return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        }
+        var a = self
+        func dropArt() { a.image = nil; a.imageLarge = nil; a.artworkSource = nil }
+        if service != .spotify {
+            if catalogueSource == "spotify" || hasAmbiguousSpotifyMetadata {
+                a.name = mbTitle ?? name
+                a.totalTracks = nil
+                dropArt()
+            }
+            let hosts = ["scdn.co", "spotifycdn.com"]
+            if artworkSource == "spotify" || from(image, hosts) || from(imageLarge, hosts) { dropArt() }
+            a.catalogueSource = "other"
+            a.spotifyURI = nil; a.trackURIs = nil
+            a.playlistID = nil; a.playlistURI = nil; a.playlistURL = nil
+            if (matchedTracks ?? []).contains(where: { $0.spotifyURI != nil }) { a.matchedTracks = nil }
+        }
+        if service != .appleMusic {
+            if appleMusicID != nil, catalogueSource != "spotify" { a.totalTracks = nil }
+            if from(image, ["mzstatic.com"]) || from(imageLarge, ["mzstatic.com"]) { dropArt() }
+            a.appleMusicID = nil; a.appleMusicURL = nil
+            if (matchedTracks ?? []).contains(where: { $0.appleMusicID != nil }) { a.matchedTracks = nil }
+        }
+        return a
     }
 
     /// Fill gaps in self from another result describing the same album.

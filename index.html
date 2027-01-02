@@ -338,14 +338,6 @@
     box-shadow: 0 4px 16px var(--green-glow);
   }
   .play-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
-  .yt-btn {
-    width: 100%; margin-top: 8px; padding: 11px;
-    background: var(--surface-2); color: var(--text-2);
-    border: none; border-radius: 12px;
-    font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 500;
-    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
-  }
-  .yt-btn:active { transform: scale(0.97); }
 
   .spinner {
     width: 16px; height: 16px;
@@ -833,6 +825,15 @@
   }
   .cookie-accept { background: var(--amber); color: var(--bg); }
   .cookie-decline { background: var(--surface-2); color: var(--text-2); }
+  .service-row { flex-wrap: wrap; }
+  .service-row .btn-secondary { flex: 1 1 120px; }
+  [data-service].chosen { background: var(--amber); color: var(--bg); border-color: var(--amber); }
+  .service-picker { display: none; position: fixed; inset: 0; z-index: 400; background: var(--bg); align-items: center; justify-content: center; padding: 24px; }
+  .service-picker.open { display: flex; }
+  .service-picker-box { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 12px; }
+  .service-picker-box p { color: var(--text-2); font-size: 14px; line-height: 1.5; margin: 0 0 8px; }
+  .service-picker-box .btn-secondary { flex: none; padding: 16px; font-size: 16px; }
+
   /* Spotify content: artwork is never cropped or overlaid. */
   .album-art, .detail-art, .library-item-art { border-radius: 4px; }
   .album-art img, .detail-art img, .library-item-art img { object-fit: contain; }
@@ -940,10 +941,9 @@ if (GA_ID) {
       </div>
       <button class="play-btn" id="playBtn" onclick="playOnDevice()">
         <span id="playBtnIcon">&#9654;</span>
-        <span id="playBtnText">Open in Spotify</span>
+        <span id="playBtnText">Open</span>
         <div class="spinner" id="playSpinner"></div>
       </button>
-      <button class="yt-btn" onclick="openInYouTubeMusic(currentResult)">&#8599; Open in YouTube Music</button>
       <div id="mismatchNotice" style="display:none">
         <div style="font-size:11px;color:var(--text-3);text-align:center;margin:8px 0 6px;line-height:1.4" id="mismatchText"></div>
         <button class="play-btn" style="background:var(--surface-2);color:var(--amber-light);box-shadow:none" id="buildPlaylistBtn" onclick="buildPlaylist()">
@@ -953,6 +953,17 @@ if (GA_ID) {
         </button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- First run: which music service? -->
+<div class="service-picker" id="servicePicker" role="dialog" aria-modal="true" aria-labelledby="servicePickerTitle">
+  <div class="service-picker-box">
+    <div class="settings-title" id="servicePickerTitle">Where do you listen?</div>
+    <p>ShelfPlay finds your records in one music service. You can change it later in Settings.</p>
+      <button class="btn-secondary" data-service="spotify" onclick="chooseService('spotify')">Spotify</button>
+      <button class="btn-secondary" data-service="appleMusic" onclick="chooseService('appleMusic')">Apple Music</button>
+      <button class="btn-secondary" data-service="youtubeMusic" onclick="chooseService('youtubeMusic')">YouTube Music</button>
   </div>
 </div>
 
@@ -975,6 +986,19 @@ if (GA_ID) {
   <div class="settings-header">
     <button class="back-btn" onclick="closeSettings()">&#8592;</button>
     <div class="settings-title">Settings</div>
+  </div>
+
+  <!-- Music service -->
+  <div class="settings-section">
+    <div class="settings-section-title"><span class="icon">&#127925;</span> Your music service</div>
+    <div class="btn-row service-row">
+      <button class="btn-secondary" data-service="spotify" onclick="chooseService('spotify')">Spotify</button>
+      <button class="btn-secondary" data-service="appleMusic" onclick="chooseService('appleMusic')">Apple Music</button>
+      <button class="btn-secondary" data-service="youtubeMusic" onclick="chooseService('youtubeMusic')">YouTube Music</button>
+    </div>
+    <div class="settings-info">
+      ShelfPlay uses one service at a time. Switching removes the other service's links and artwork from this device. Your albums stay on the shelf.
+    </div>
   </div>
 
   <!-- Spotify Section (admin only) -->
@@ -1109,7 +1133,7 @@ if (GA_ID) {
   <div class="settings-section">
     <div class="settings-section-title"><span class="icon">&#9432;</span> About ShelfPlay</div>
     <div class="settings-info" style="margin-top:0">
-      <strong>ShelfPlay</strong> turns your phone into a vinyl and CD scanner. Point your camera at a barcode or album cover to identify it, then play it instantly on Spotify.<br><br>
+      <strong>ShelfPlay</strong> turns your phone into a vinyl and CD scanner. Point your camera at a barcode or album cover to identify it, then find it in the music service you choose.<br><br>
 
       <strong>How it works</strong><br>
       <strong>Barcode mode:</strong> scans UPC/EAN barcodes and looks up albums via MusicBrainz and Discogs &mdash; no API key needed.<br>
@@ -1117,9 +1141,9 @@ if (GA_ID) {
 
       <strong>Limitations</strong><br>
       &bull; Cover identification requires a Gemini API key (free tier available)<br>
-      &bull; Album matching depends on Spotify's catalogue &mdash; some releases may not be found<br>
+      &bull; Album matching depends on the music catalogues &mdash; some releases may not be found<br>
       &bull; Barcode scanning needs a device with camera and BarcodeDetector support<br>
-      &bull; Playback requires Spotify (free account works for search, Premium for direct playback)<br><br>
+      &bull; Playback happens in the music service you choose, with whatever plan you have there<br><br>
 
       <span id="operatorInfo"></span><br><br>
       <span id="versionTap" style="color:var(--text-3);cursor:default;user-select:none">v1.0</span>
@@ -1172,7 +1196,6 @@ if (GA_ID) {
       <span id="detailPlayBtnText">Play Album</span>
       <div class="spinner" id="detailPlaySpinner"></div>
     </button>
-    <button class="yt-btn" onclick="openInYouTubeMusic(detailAlbum)">&#8599; Open in YouTube Music</button>
     <button class="play-btn" id="detailDeleteBtn" onclick="deleteFromLibrary()" style="background:transparent;color:var(--red);box-shadow:none;margin-top:8px;font-size:12px;padding:10px">
       Remove from Library
     </button>
@@ -1226,6 +1249,7 @@ const config = {
   adminCode: '',
   familyCode: '',
   defaultDevice: '',
+  musicService: '', // spotify, appleMusic or youtubeMusic
   spotifySaveLibrary: false,
   devices: []
 };
@@ -1306,6 +1330,7 @@ async function handleOAuthCallback() {
       throw new Error(data.error_description || data.error);
     }
 
+    if (config.musicService !== 'spotify') setMusicService('spotify');
     config.spotifyToken = data.access_token;
     config.spotifyRefreshToken = data.refresh_token || '';
     config.spotifyTokenExpiry = Date.now() + (data.expires_in * 1000);
@@ -1356,7 +1381,7 @@ async function refreshSpotifyToken() {
 }
 
 async function ensureSpotifyToken() {
-  if (!config.spotifyToken) return false;
+  if (config.musicService !== 'spotify' || !config.spotifyToken) return false;
   if (config.spotifyTokenExpiry && Date.now() > config.spotifyTokenExpiry - 120000) {
     return await refreshSpotifyToken();
   }
@@ -1417,7 +1442,7 @@ function updateSpotifyUI() {
   const badge = document.getElementById('spotifyBadge');
   const badgeText = document.getElementById('spotifyBadgeText');
   // Hide badge for non-admin users
-  badge.style.display = config.adminCode ? '' : 'none';
+  badge.style.display = config.adminCode && config.musicService === 'spotify' ? '' : 'none';
   const status = document.getElementById('spotifyStatus');
   const label = document.getElementById('spotifyStatusLabel');
   const expiry = document.getElementById('spotifyExpiry');
@@ -1450,6 +1475,101 @@ function updateSpotifyUI() {
     connectBtn.textContent = 'Connect Spotify';
     disconnectBtn.style.display = 'none';
   }
+}
+
+// ─── Music service ────────────────────────────────────────────────────────────
+// Each person uses one service. Records on this device keep only that service's links and artwork.
+const SERVICES = { spotify: 'Spotify', appleMusic: 'Apple Music', youtubeMusic: 'YouTube Music' };
+
+function keepOnly(album, service) {
+  const a = { ...album };
+  const from = (u, hosts) => { try { const h = new URL(u).hostname; return hosts.some(d => h === d || h.endsWith('.' + d)); } catch(e) { return false; } };
+  const dropArt = hosts => { if ([a.image, a.imageLarge].some(u => u && (!hosts || from(u, hosts)))) a.image = a.imageLarge = a.artworkSource = null; };
+  const tracks = Array.isArray(a.matchedTracks) ? a.matchedTracks : [];
+  if (service !== 'spotify') {
+    if (a.catalogueSource === 'spotify' || a.artworkSource === 'spotify' || (a.uri && !a.catalogueSource)) {
+      if (a.catalogueSource !== 'other') { a.name = a.mbTitle || a.name; a.totalTracks = null; }
+      dropArt();
+    }
+    dropArt(['scdn.co', 'spotifycdn.com']);
+    a.catalogueSource = 'other';
+    for (const f of ['uri', 'trackUris', 'playlistId', 'playlistUri', 'playlistUrl']) delete a[f];
+    if (tracks.some(t => t.spotifyUri)) delete a.matchedTracks;
+  }
+  if (service !== 'appleMusic') {
+    if (a.appleMusicId && a.catalogueSource !== 'spotify') a.totalTracks = null;
+    dropArt(['mzstatic.com']);
+    delete a.appleMusicId; delete a.appleMusicUrl;
+    if (tracks.some(t => t.appleMusicId)) delete a.matchedTracks;
+  }
+  a.id = albumId(a);
+  return a;
+}
+
+// True duplicates (one barcode or link) merge. Different albums that only share a name are all kept.
+function switchLibrary(lib, service) {
+  const seen = new Set(), kept = [];
+  for (const album of lib) {
+    const a = keepOnly(album, service);
+    if (seen.has(a.id)) {
+      if (a.barcode || a.uri) continue;
+      let n = 2;
+      while (seen.has(a.id + '#' + n)) n++;
+      a.id += '#' + n;
+    }
+    seen.add(a.id); kept.push(a);
+  }
+  return kept;
+}
+
+function chooseService(service) {
+  if (service === config.musicService) return;
+  if (service !== 'spotify' && (config.spotifyToken || config.spotifyRefreshToken) &&
+    !confirm(`Switch to ${SERVICES[service]}? This disconnects Spotify and removes its links from this device. Your albums stay on the shelf.`)) return;
+  setMusicService(service);
+}
+
+function setMusicService(service) {
+  if (!SERVICES[service]) return;
+  config.musicService = service;
+  if (service !== 'spotify' && (config.spotifyToken || config.spotifyRefreshToken)) spotifyDisconnect();
+  localStorage.setItem('shelfplay_config', JSON.stringify(config));
+  saveLibrary(switchLibrary(getLibrary(), service));
+  if (currentResult) currentResult = keepOnly(currentResult, service);
+  updateServiceUI();
+  syncLibraryToCloud().catch(() => {});
+  refillArtwork();
+}
+
+function updateServiceUI() {
+  document.getElementById('servicePicker').classList.toggle('open', !config.musicService);
+  document.querySelectorAll('[data-service]').forEach(b => b.classList.toggle('chosen', b.dataset.service === config.musicService));
+  setAdminSections(!!config.adminCode);
+  updateSpotifyUI();
+}
+
+// The album's own page if we have its link, otherwise a search.
+function serviceLink(album) {
+  const words = ((album.artist || '') + ' ' + (album.name || '')).replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+  const q = encodeURIComponent(words);
+  if (config.musicService === 'appleMusic') {
+    return /^https:\/\/(?:geo\.)?music\.apple\.com\//.test(album.appleMusicUrl || '') ? { url: album.appleMusicUrl, exact: true }
+      : { url: 'https://music.apple.com/search?term=' + q, exact: false };
+  }
+  if (config.musicService === 'youtubeMusic') return { url: 'https://music.youtube.com/search?q=' + q, exact: false };
+  const page = spotifyContentURL(album.playlistUri) || spotifyContentURL(album.uri);
+  return page ? { url: page, exact: true } : { url: 'https://open.spotify.com/search/' + q, exact: false };
+}
+
+function serviceButtonText(album) {
+  return `${serviceLink(album).exact ? 'Open' : 'Find'} in ${SERVICES[config.musicService] || 'your music app'}`;
+}
+
+function openInService(album) {
+  const a = document.createElement('a');
+  a.href = serviceLink(album).url; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  showToast(`Opening ${SERVICES[config.musicService]}...`);
 }
 
 // ─── Fetch Spotify Devices ────────────────────────────────────────────────────
@@ -1625,6 +1745,7 @@ window.addEventListener('load', async () => {
 
   initCookieConsent();
   loadSettings();
+  updateServiceUI();
 
   // Handle OAuth callback
   await handleOAuthCallback();
@@ -1888,7 +2009,7 @@ async function handleBarcode(upc) {
     const rel = mbResult.releases[0];
     showProcessing(`MusicBrainz: ${rel.artist} — ${rel.title}`);
     const [spotifyData, coverArt] = await Promise.all([
-      searchSpotify(rel.artist, rel.title),
+      findAlbum(rel.artist, rel.title),
       fetchCoverArt(rel.mbid)
     ]);
     // Build result: Spotify match if available, otherwise MB data
@@ -1897,6 +2018,7 @@ async function handleBarcode(upc) {
       uri: null, image: null, imageLarge: null, demo: true
     };
     result.barcode = upc;
+    if (result.demo) result.year = rel.year || '';
     result.mbid = rel.mbid;
     result.mbTrackCount = rel.trackCount;
     result.mbTitle = rel.title;
@@ -1909,7 +2031,7 @@ async function handleBarcode(upc) {
   // Discogs fallback
   if (discogsResult) {
     showProcessing(`Discogs: ${discogsResult.artist} — ${discogsResult.title}`);
-    const spotifyData = await searchSpotify(discogsResult.artist, discogsResult.title);
+    const spotifyData = await findAlbum(discogsResult.artist, discogsResult.title);
     if (spotifyData) {
       spotifyData.barcode = upc;
       hideProcessing();
@@ -1927,12 +2049,8 @@ async function handleBarcode(upc) {
 
 async function lookupMusicBrainz(upc) {
   try {
-    const r = await fetch(`https://musicbrainz.org/ws/2/release/?query=barcode:${upc}&fmt=json&limit=10`, {
-      headers: { 'User-Agent': 'ShelfPlay/1.0 (https://github.com/ncannings/Shelfplay)' },
-      signal: AbortSignal.timeout(8000)
-    });
-    const d = await r.json();
-    if (d.releases && d.releases.length > 0) {
+    const d = await musicBrainzJson(`release/?query=barcode:${upc}&fmt=json&limit=10`);
+    if (d?.releases && d.releases.length > 0) {
       const releases = d.releases.map(rel => ({
         mbid: rel.id,
         title: rel.title,
@@ -2000,10 +2118,10 @@ async function pickRelease(index) {
 
   document.getElementById('disambigPanel').classList.remove('open');
   showProcessing(`Searching: ${rel.artist} — ${rel.title}...`);
-  setStatus('scanning', `Searching Spotify...`);
+  setStatus('scanning', 'Searching...');
 
   const [spotifyData, coverArt] = await Promise.all([
-    searchSpotify(rel.artist, rel.title),
+    findAlbum(rel.artist, rel.title),
     fetchCoverArt(rel.mbid)
   ]);
   hideProcessing();
@@ -2041,11 +2159,7 @@ async function pickRelease(index) {
 // ─── Build Playlist (track-level matching) ───────────────────────────────────
 async function fetchMusicBrainzTracks(mbid) {
   try {
-    const r = await fetch(`https://musicbrainz.org/ws/2/release/${mbid}?inc=recordings+artist-credits&fmt=json`, {
-      headers: { 'User-Agent': 'ShelfPlay/1.0 (https://github.com/ncannings/Shelfplay)' },
-      signal: AbortSignal.timeout(10000)
-    });
-    const d = await r.json();
+    const d = await musicBrainzJson(`release/${mbid}?inc=recordings+artist-credits&fmt=json`) || {};
     const tracks = [];
     for (const media of (d.media || [])) {
       for (const t of (media.tracks || [])) {
@@ -2202,7 +2316,7 @@ async function buildPlaylist() {
     }
     // Try to get correct cover art if title changed
     if (currentResult.catalogueSource !== 'spotify' && !isAmbiguousSpotify(currentResult) && currentResult.mbTitle && currentResult.mbTitle !== currentResult._origName) {
-      const artwork = await fetchCoverArt(currentResult.mbid) || await searchITunesArtwork(currentResult.artist, currentResult.mbTitle);
+      const artwork = await fetchCoverArt(currentResult.mbid);
       if (artwork) {
         currentResult.image = artwork.image;
         currentResult.imageLarge = artwork.imageLarge;
@@ -2292,11 +2406,11 @@ async function searchSpotifyByUPC(upc) {
   return null;
 }
 
-async function fetchCoverArt(mbid) {
+async function fetchCoverArt(mbid, kind = 'release') {
   if (!mbid) return null;
   try {
     // Fetch the CAA JSON to verify cover exists and get the actual image URL
-    const r = await fetch(`https://coverartarchive.org/release/${mbid}/`, {
+    const r = await fetch(`https://coverartarchive.org/${kind}/${mbid}/`, {
       headers: { 'Accept': 'application/json' },
       signal: AbortSignal.timeout(5000)
     });
@@ -2313,24 +2427,85 @@ async function fetchCoverArt(mbid) {
   return null;
 }
 
-async function searchITunesArtwork(artist, title) {
+// Apple's catalogue, for people who chose Apple Music.
+async function searchAppleMusic(artist, title) {
   try {
     const q = encodeURIComponent(artist + ' ' + title);
-    const r = await fetch(`https://itunes.apple.com/search?term=${q}&entity=album&limit=3`, {
-      signal: AbortSignal.timeout(5000)
-    });
+    const r = await fetch(`https://itunes.apple.com/search?term=${q}&entity=album&limit=5`, { signal: AbortSignal.timeout(5000) });
     const d = await r.json();
-    if (d.results?.length) {
-      // Try to find a close match on artist name
-      const needle = artist.toLowerCase();
-      const match = d.results.find(r => r.artistName.toLowerCase().includes(needle)) || d.results[0];
-      // Get high-res artwork by replacing size in URL
-      const art100 = match.artworkUrl100 || '';
-      const artLarge = art100.replace('100x100bb', '600x600bb');
-      return { image: art100.replace('100x100bb', '300x300bb'), imageLarge: artLarge };
-    }
-  } catch(e) { console.warn('iTunes artwork lookup failed:', e); }
+    const fits = (x, y) => { const a = ` ${plainWords(x)} `, b = ` ${plainWords(y)} `; return !!a.trim() && !!b.trim() && (a.includes(b) || b.includes(a)); };
+    const found = (d.results || []).filter(m => fits(m.artistName, artist) && fits(m.collectionName, title));
+    const match = found.find(m => plainWords(m.collectionName) === plainWords(title)) || found[0];
+    if (!match) return null;
+    const art = match.artworkUrl100 || '';
+    return {
+      appleMusicId: String(match.collectionId), appleMusicUrl: match.collectionViewUrl || null,
+      image: art.replace('100x100bb', '300x300bb') || null, imageLarge: art.replace('100x100bb', '600x600bb') || null, artworkSource: 'other'
+    };
+  } catch(e) { console.warn('Apple Music lookup failed:', e); }
   return null;
+}
+
+function plainWords(s) {
+  return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[(\[][^)\]]*[)\]]/g, ' ')
+    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+// MusicBrainz allows about one request a second and answers 503 when busy.
+let _mbNext = 0;
+async function musicBrainzJson(path) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const at = Math.max(Date.now(), _mbNext);
+    _mbNext = at + 1100;
+    await new Promise(r => setTimeout(r, at - Date.now()));
+    try {
+      const r = await fetch('https://musicbrainz.org/ws/2/' + path, { signal: AbortSignal.timeout(8000) });
+      if (r.ok) return await r.json();
+      if (r.status !== 503) return null;
+    } catch(e) { console.warn('MusicBrainz error:', e); }
+  }
+  return null;
+}
+
+// Cover from the Cover Art Archive, which belongs to no streaming service.
+async function searchNeutralArtwork(artist, title) {
+  const words = plainWords(title), who = plainWords(artist);
+  if (!words) return null;
+  const all = (field, text) => text.split(' ').map(w => `${field}:${w}`).join(' AND ');
+  const query = all('releasegroup', words) + (who ? ' AND ' + all('artist', who) : '');
+  const d = await musicBrainzJson('release-group?fmt=json&limit=10&query=' + encodeURIComponent(query));
+  const groups = (d?.['release-groups'] || []).filter(g => plainWords(g.title) === words)
+    .sort((a, b) => (b.releases?.length || 0) - (a.releases?.length || 0));
+  return groups.length ? fetchCoverArt(groups[0].id, 'release-group') : null;
+}
+
+async function findArtwork(album) {
+  if (config.musicService === 'appleMusic') {
+    const apple = await searchAppleMusic(album.artist, album.name);
+    if (apple) return apple;
+  }
+  const art = await fetchCoverArt(album.mbid) || await searchNeutralArtwork(album.artist, album.name);
+  return art?.image ? { ...art, artworkSource: 'other' } : null;
+}
+
+// After switching service or loading family albums: look up covers for records without one.
+let _refilling = false;
+async function refillArtwork() {
+  if (_refilling || !config.musicService) return;
+  _refilling = true;
+  try {
+    const tried = new Set();
+    while (tried.size < 100) {
+      const service = config.musicService;
+      const album = getLibrary().find(a => !a.image && !tried.has(a.id) && a.catalogueSource === 'other');
+      if (!album) break;
+      tried.add(album.id);
+      const art = await findArtwork(album);
+      if (!art || config.musicService !== service) continue;
+      saveLibrary(getLibrary().map(a => a.id === album.id && !a.image ? { ...a, ...art } : a));
+      if (document.getElementById('libraryPanel').classList.contains('open')) renderLibrary();
+    }
+  } finally { _refilling = false; }
 }
 
 // Spotify rate limit protection — self-throttle + respect 429
@@ -2363,12 +2538,15 @@ async function spotifyFetch(url, opts) {
   return r;
 }
 
-async function searchSpotify(artist, title) {
-  if (!await ensureSpotifyToken()) {
-    const artwork = await searchITunesArtwork(artist, title);
-    return { name: title, artist: artist, year: '', uri: null, image: artwork?.image || null, imageLarge: artwork?.imageLarge || null, demo: true };
-  }
+// An album known by artist and title, looked up in the chosen service only.
+async function findAlbum(artist, title) {
+  const plain = { name: title, artist, year: '', uri: null, image: null, imageLarge: null, catalogueSource: 'other', demo: true };
+  if (config.musicService === 'appleMusic') return { ...plain, ...await searchAppleMusic(artist, title) };
+  if (!await ensureSpotifyToken()) return plain;
+  return searchSpotify(artist, title);
+}
 
+async function searchSpotify(artist, title) {
   const headers = { 'Authorization': `Bearer ${config.spotifyToken}` };
 
   const queries = [
@@ -2566,14 +2744,15 @@ async function captureCover() {
     showProcessing(`Found: ${parsed.artist} — ${parsed.title}`);
     setStatus('active', `Identified: ${parsed.artist} — ${parsed.title}`);
 
-    showProcessing(`Searching Spotify for ${parsed.artist}...`);
-    const spotifyData = await searchSpotify(parsed.artist, parsed.title);
+    showProcessing(`Searching for ${parsed.artist}...`);
+    const spotifyData = await findAlbum(parsed.artist, parsed.title);
+    if (spotifyData && !spotifyData.image) Object.assign(spotifyData, await findArtwork(spotifyData));
     hideProcessing();
     if (spotifyData) {
       showResult(spotifyData, 'cover');
     } else {
-      setStatus('error', `"${parsed.artist} — ${parsed.title}" not found on Spotify`);
-      showToast('Not found on Spotify — try again');
+      setStatus('error', `"${parsed.artist} — ${parsed.title}" not found`);
+      showToast('Not found — try again');
     }
   } catch(e) {
     if (e.name === 'TimeoutError') {
@@ -2664,38 +2843,13 @@ async function spotifyPlay(deviceId, playBody) {
 }
 
 // ─── Playback ─────────────────────────────────────────────────────────────────
-// YouTube Music has no public catalogue API, so search by artist + title.
-// music.youtube.com is a universal/app link: opens the app when installed.
-function openInYouTubeMusic(album) {
-  if (!album) return;
-  const q = ((album.artist || '') + ' ' + (album.name || '')).replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!q) { showToast('Nothing to search for'); return; }
-  const a = document.createElement('a');
-  a.href = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
-  a.target = '_blank'; a.rel = 'noopener';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  showToast('Opening in YouTube Music...');
-}
-
 async function playOnDevice() {
   if (!currentResult) return;
 
-  // Non-admin users: open Spotify via deep link or search
-  if (!config.adminCode || !config.spotifyToken) {
-    let spotifyUrl = null;
-    if (currentResult.uri) {
-      spotifyUrl = 'https://open.spotify.com/album/' + currentResult.uri.replace('spotify:album:', '');
-    } else if (currentResult.artist || currentResult.name) {
-      const q = encodeURIComponent(((currentResult.artist || '') + ' ' + (currentResult.name || '')).trim());
-      spotifyUrl = 'https://open.spotify.com/search/' + q;
-    }
-    if (spotifyUrl) {
-      const a = document.createElement('a');
-      a.href = spotifyUrl; a.target = '_blank'; a.rel = 'noopener';
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      showToast('Opening in Spotify...');
-      setTimeout(() => { hideResult(); resumeScan(); }, 1500);
-    }
+  // Without a Spotify connection: hand over to the chosen service
+  if (!config.adminCode || !await ensureSpotifyToken()) {
+    openInService(currentResult);
+    setTimeout(() => { hideResult(); resumeScan(); }, 1500);
     return;
   }
 
@@ -2710,17 +2864,7 @@ async function playOnDevice() {
 
   try {
     if (!currentResult.trackUris && !currentResult.uri) {
-      // No Spotify data — open a search in Spotify as fallback
-      const q = encodeURIComponent(((currentResult.artist || '') + ' ' + (currentResult.name || '')).trim());
-      if (q) {
-        const a = document.createElement('a');
-        a.href = 'https://open.spotify.com/search/' + q;
-        a.target = '_blank'; a.rel = 'noopener';
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        showToast('Opening search in Spotify...');
-      } else {
-        showToast('No playable content — try Build Playlist');
-      }
+      openInService(currentResult);
       btn.disabled = false; spinner.style.display = 'none';
       icon.style.display = 'inline'; icon.textContent = '\u25B6';
       return;
@@ -2770,20 +2914,8 @@ async function playOnDeviceDetail() {
     } catch(e) { console.warn('Auto-create playlist failed:', e); }
   }
 
-  if (!detailAlbum.uri && !detailAlbum.playlistUri && !detailAlbum.trackUris?.length) {
-    // No Spotify data — open search as fallback
-    const q = encodeURIComponent(((detailAlbum.artist || '') + ' ' + (detailAlbum.name || '')).trim());
-    if (q) {
-      const a = document.createElement('a');
-      a.href = 'https://open.spotify.com/search/' + q;
-      a.target = '_blank'; a.rel = 'noopener';
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      showToast('Opening search in Spotify...');
-    }
-    return;
-  }
-  if (!await ensureSpotifyToken()) {
-    showToast('Connect Spotify in Settings');
+  if (!await ensureSpotifyToken() || (!detailAlbum.uri && !detailAlbum.playlistUri && !detailAlbum.trackUris?.length)) {
+    openInService(detailAlbum);
     return;
   }
   if (!selectedDevice) { showToast('Select a device first'); return; }
@@ -2833,11 +2965,8 @@ function isAmbiguousSpotify(a) {
 // Family records come from other people's devices: check them before they replace local details.
 function isValidShared(a) {
   const text = v => v == null || (typeof v === 'string' && v.length <= 500);
-  const image = u => u == null || (typeof u === 'string' && u.length <= 1000 && /^https:\/\//i.test(u) &&
-    (a.artworkSource !== 'spotify' || /^https:\/\/(?:[^/@]+\.)?(?:scdn\.co|spotifycdn\.com)\//i.test(u)));
-  return ['spotify', 'other'].includes(a.catalogueSource) && !!spotifyContentURL(a.uri) &&
-    ['name', 'artist', 'year'].every(f => text(a[f])) && image(a.image) && image(a.imageLarge) &&
-    (a.totalTracks == null || Number.isInteger(a.totalTracks));
+  return !!a && typeof a.name === 'string' && !!a.name.trim() && ['name', 'artist', 'year', 'mbTitle'].every(f => text(a[f])) &&
+    [a.image, a.imageLarge].every(u => u == null || (typeof u === 'string' && u.length <= 1000 && /^https:\/\//i.test(u)));
 }
 function displayAlbum(a) {
   const link = spotifyContentURL(a.uri);
@@ -2861,6 +2990,7 @@ let lastScannedBarcode = null;
 let lastScannedTime = 0;
 
 async function showResult(data, source) {
+  data = keepOnly(data, config.musicService);
   currentResult = data;
   if (!data.catalogueSource && !data.uri) data.catalogueSource = 'other';
   const shown = displayAlbum(data);
@@ -2882,10 +3012,10 @@ async function showResult(data, source) {
     </div>`;
   document.getElementById('resultCard').classList.add('show');
 
-  // Admin: show device selector + "Play Now"; everyone else: "Open in Spotify"
+  // Connected to Spotify: device selector and "Play Now". Everyone else: open the chosen service.
   const isAdmin = !!(config.adminCode && await ensureSpotifyToken());
   document.getElementById('adminPlaybackControls').style.display = isAdmin ? '' : 'none';
-  document.getElementById('playBtnText').textContent = isAdmin ? 'Play Now' : 'Open in Spotify';
+  document.getElementById('playBtnText').textContent = isAdmin ? 'Play Now' : serviceButtonText(data);
   document.getElementById('playBtnIcon').textContent = '\u25B6';
 
   if (isAdmin && config.devices.length > 0 && !selectedDevice) {
@@ -2899,7 +3029,7 @@ async function showResult(data, source) {
     Math.abs(data.mbTrackCount - data.totalTracks) > 1;
   const titleMismatch = data.mbTitle && data.name &&
     data.mbTitle.toLowerCase() !== data.name.toLowerCase();
-  if (shown.name === data.name && !isAmbiguousSpotify(data) && (hasMismatch || titleMismatch)) {
+  if (isAdmin && shown.name === data.name && !isAmbiguousSpotify(data) && (hasMismatch || titleMismatch)) {
     let msg = '';
     if (titleMismatch) msg = `Your disc: "${data.mbTitle}" — streaming match: "${shown.name}"`;
     if (hasMismatch) msg += (msg ? '. ' : '') + `Track count: ${data.mbTrackCount} vs ${data.totalTracks} streaming`;
@@ -3037,8 +3167,9 @@ function openAlbumDetail(album) {
   const btn = document.getElementById('detailPlayBtn');
   btn.classList.remove('playing');
   document.getElementById('detailPlayBtnIcon').textContent = '\u25B6';
-  const hasPlayable = album.trackUris?.length || album.playlistUri || album.uri;
-  document.getElementById('detailPlayBtnText').textContent = hasPlayable ? 'Play Album' : 'Search on Spotify';
+  const playable = isSpotifyConnected() && (album.trackUris?.length || album.playlistUri || album.uri);
+  document.getElementById('detailPlayBtnText').textContent = playable ? 'Play Album' : serviceButtonText(album);
+  for (const el of document.querySelectorAll('#detailPanel .device-label, #detailDeviceScroller')) el.style.display = playable ? '' : 'none';
 
   // Populate device chips in detail panel
   populateDeviceChips('detailDeviceScroller');
@@ -3049,17 +3180,16 @@ function openAlbumDetail(album) {
   if (album.matchedTracks?.length) {
     renderMatchedTracks(album.matchedTracks);
     // Update play button for playlist mode
-    if (album.playlistUri || album.trackUris) {
+    if (playable && (album.playlistUri || album.trackUris)) {
       document.getElementById('detailPlayBtnText').textContent = 'Play Playlist';
     }
-  } else if (album.uri) {
+  } else if (album.uri && isSpotifyConnected()) {
     fetchTracks(album.uri);
   } else if (album.mbid) {
-    // No Spotify data but have MusicBrainz — fetch track listing
     document.getElementById('trackListContent').innerHTML = '<div class="track-loading">Loading tracks from MusicBrainz...</div>';
     fetchMusicBrainzTracks(album.mbid).then(tracks => {
       if (tracks.length) {
-        renderMatchedTracks(tracks.map(t => ({ ...t, found: false })));
+        if (detailAlbum === album) renderMatchedTracks(tracks);
       } else {
         document.getElementById('trackListContent').innerHTML = '<div class="track-loading">No tracks found</div>';
       }
@@ -3073,14 +3203,14 @@ function renderMatchedTracks(tracks) {
   if (!tracks?.length) return;
   let html = '';
   tracks.forEach((t, i) => {
-    const cls = t.found ? '' : ' unavailable';
+    const cls = t.found === false ? ' unavailable' : '';
     const num = Number.isInteger(t.position) ? t.position : i + 1; // shared family data: never trust as HTML
     const artistHtml = t.artist ? `<div class="track-artist">${escHtml(t.artist)}</div>` : '';
     const spotifyTrackLink = spotifyContentURL(t.spotifyUri);
     html += `<div class="track-item${cls}">
       <span class="track-num">${num}</span>
       <span class="track-name">${escHtml(t.title)}${artistHtml}${spotifyTrackLink ? '<div class="track-artist">Spotify match</div>' + spotifyAttribution(spotifyTrackLink) : ''}</span>
-      <span class="track-duration">${t.found ? '&#10003;' : '&#10007;'}</span>
+      <span class="track-duration">${t.found === undefined ? '' : t.found ? '&#10003;' : '&#10007;'}</span>
     </div>`;
   });
 
@@ -3165,17 +3295,34 @@ function saveLibrary(lib) {
   localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
 }
 
+function albumId(a) {
+  return a.uri || (a.barcode ? 'barcode:' + String(a.barcode).replace(/^0+/, '') : ('local:' + (a.artist || '') + ':' + (a.name || '')).toLowerCase());
+}
+
+// Same album: by link or barcode if both have one, otherwise by artist and title.
+function isSameAlbum(a, b) {
+  const upc = v => String(v).replace(/^0+/, '');
+  if (a.barcode && b.barcode) return upc(a.barcode) === upc(b.barcode);
+  if (a.uri && b.uri) return a.uri === b.uri;
+  if (a.appleMusicId && b.appleMusicId) return a.appleMusicId === b.appleMusicId;
+  const name = r => ((r.artist || '') + ':' + (r.name || '')).toLowerCase();
+  return name(a) === name(b);
+}
+
 function addToLibrary(data, source) {
   if (!data || (!data.uri && !data.name)) return;
+  data = keepOnly(data, config.musicService); // a lookup may finish after the user switched
   let lib = getLibrary();
 
-  const key = data.uri || ('local:' + (data.artist || '') + ':' + (data.name || '')).toLowerCase();
+  const key = albumId(data);
   const entry = {
     id: key,
     name: data.name || '',
     artist: data.artist || '',
     year: data.year || '',
     uri: data.uri || null,
+    appleMusicId: data.appleMusicId || null,
+    appleMusicUrl: data.appleMusicUrl || null,
     catalogueSource: data.catalogueSource || (!data.uri ? 'other' : null),
     artworkSource: data.artworkSource || null,
     image: data.image || null,
@@ -3196,12 +3343,13 @@ function addToLibrary(data, source) {
 
   // Deduplicate by key or barcode — fully update if exists
   let idx = lib.findIndex(e => e.id === key);
-  if (idx < 0 && entry.barcode) idx = lib.findIndex(e => e.barcode === entry.barcode);
+  if (idx < 0) idx = lib.findIndex(e => isSameAlbum(e, entry));
   if (idx >= 0) {
     const existing = lib.splice(idx, 1)[0];
-    // Merge: new entry wins, but keep fields that are only on existing
+    // Merge: new entry wins, but a cover scan doesn't forget which disc this is
+    for (const f of ['barcode', 'mbid', 'mbTitle', 'mbTrackCount']) entry[f] = entry[f] || existing[f] || null;
     Object.assign(existing, entry);
-    existing.id = key;
+    existing.id = albumId(existing);
     lib.unshift(existing);
   } else {
     lib.unshift(entry);
@@ -3474,8 +3622,12 @@ async function syncLibraryToCloud() {
     await fetch('/api/library/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // Playlists belong to one member's own Spotify account: never shared.
-      body: JSON.stringify({ family_code: code, library_data: lib.map(({ playlistId, playlistUri, playlistUrl, ...a }) => a) }),
+      // Members may use different services, so only facts about the release are shared.
+      body: JSON.stringify({ family_code: code, library_data: lib.map(a => {
+        const r = keepOnly(a, null), shared = {};
+        for (const f of ['id', 'name', 'artist', 'year', 'barcode', 'mbid', 'mbTitle', 'mbTrackCount', 'image', 'imageLarge', 'source', 'scannedAt']) if (r[f] != null) shared[f] = r[f];
+        return shared;
+      }) }),
       signal: AbortSignal.timeout(10000)
     });
     console.log('Cloud library synced:', lib.length, 'albums');
@@ -3483,18 +3635,6 @@ async function syncLibraryToCloud() {
     console.warn('Cloud library sync failed:', e);
     throw e;
   }
-}
-
-// Same album on two devices: Spotify link, Apple Music ID or barcode; name only if neither side has an ID.
-// Keep in step with sameAlbum in worker-routes.js.
-function isSameAlbum(a, b) {
-  if (a.uri && b.uri) return a.uri === b.uri;
-  if (a.appleMusicId && a.appleMusicId === b.appleMusicId) return true;
-  const upc = v => String(v).replace(/^0+/, '');
-  if (a.barcode && b.barcode && upc(a.barcode) === upc(b.barcode)) return true;
-  const noId = r => !r.uri && !r.appleMusicId;
-  const name = r => ((r.artist || '') + ':' + (r.name || '')).toLowerCase();
-  return noId(a) && noId(b) && name(a) === name(b);
 }
 
 async function loadCloudLibrary() {
@@ -3508,47 +3648,23 @@ async function loadCloudLibrary() {
     const cloudLib = await r.json();
     if (!Array.isArray(cloudLib) || cloudLib.length === 0) return 0;
 
-    // Merge: add cloud albums not in local, update existing with matchedTracks
+    // Merge: add cloud albums not in local, fill gaps in the ones we have
     let localLib = getLibrary();
     let added = 0;
     let changed = false;
-    cloudLib.forEach(item => {
-      const key = item && (item.uri || item.id);
-      if (!key) return;
-      let idx = localLib.findIndex(e => e.id === key);
-      if (idx < 0) idx = localLib.findIndex(e => isSameAlbum(e, item));
-      if (idx >= 0) {
-        const before = JSON.stringify(localLib[idx]);
-        // A family member has rescanned this legacy record: take the confirmed details as a set
-        if (isAmbiguousSpotify(localLib[idx]) && isValidShared(item)) {
-          ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource']
-            .forEach(f => { localLib[idx][f] = item[f] ?? null; });
-        }
-        // Another member found this album on the other service: link it, keeping our title and artwork
-        if (!localLib[idx].uri && spotifyContentURL(item.uri)) {
-          localLib[idx].catalogueSource = localLib[idx].catalogueSource || 'other';
-          localLib[idx].uri = localLib[idx].id = item.uri;
-        }
-        if (item.appleMusicId && !localLib[idx].appleMusicId) {
-          localLib[idx].appleMusicId = item.appleMusicId;
-          localLib[idx].appleMusicUrl = item.appleMusicUrl;
-        }
-        // Update existing entry with richer data from cloud
-        if (item.matchedTracks && !localLib[idx].matchedTracks) {
-          localLib[idx].matchedTracks = item.matchedTracks;
-          localLib[idx].trackUris = item.trackUris || localLib[idx].trackUris;
-        }
-        // Always merge metadata we don't have locally
-        if (item.mbid && !localLib[idx].mbid) localLib[idx].mbid = item.mbid;
-        if (item.mbTitle && !localLib[idx].mbTitle) localLib[idx].mbTitle = item.mbTitle;
-        if (item.mbTrackCount && !localLib[idx].mbTrackCount) localLib[idx].mbTrackCount = item.mbTrackCount;
-        if (item.barcode && !localLib[idx].barcode) localLib[idx].barcode = item.barcode;
-        // Note: playlistUri is per-user (different Spotify accounts), so we don't copy it
-        if (JSON.stringify(localLib[idx]) !== before) changed = true;
-      } else {
-        localLib.push({ ...item, id: key });
-        added++;
+    cloudLib.forEach(shared => {
+      if (!isValidShared(shared)) return;
+      const item = keepOnly(shared, null);
+      const mine = localLib.find(e => e.id === item.id) || localLib.find(e => isSameAlbum(e, item));
+      if (!mine) { localLib.push(item); added++; return; }
+      const before = JSON.stringify(mine);
+      // An old record whose source we can't tell: take the family's facts as a set
+      if (isAmbiguousSpotify(mine)) {
+        for (const f of ['name', 'artist', 'year', 'image', 'imageLarge', 'totalTracks', 'artworkSource', 'catalogueSource']) mine[f] = item[f] ?? null;
       }
+      for (const f of ['barcode', 'mbid', 'mbTitle', 'mbTrackCount']) if (item[f] && !mine[f]) mine[f] = item[f];
+      if (!mine.image && item.image && mine.catalogueSource === 'other') { mine.image = item.image; mine.imageLarge = item.imageLarge; mine.artworkSource = 'other'; }
+      if (JSON.stringify(mine) !== before) changed = true;
     });
 
     if (added > 0 || changed) {
@@ -3556,6 +3672,7 @@ async function loadCloudLibrary() {
       if (localLib.length > LIBRARY_MAX) localLib = localLib.slice(0, LIBRARY_MAX);
       saveLibrary(localLib);
       console.log(`Merged ${added} albums from family cloud`);
+      refillArtwork();
     }
     return added;
   } catch(e) {
@@ -3625,8 +3742,8 @@ async function verifyAdminCode(code) {
 }
 
 function setAdminSections(show) {
-  const d = show ? '' : 'none';
-  document.getElementById('adminSyncSection').style.display = d;
+  document.getElementById('adminSyncSection').style.display = show ? '' : 'none';
+  const d = show && config.musicService === 'spotify' ? '' : 'none';
   document.getElementById('spotifySection').style.display = d;
   document.getElementById('devicesSection').style.display = d;
 }

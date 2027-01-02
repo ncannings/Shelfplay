@@ -21,18 +21,19 @@ const between = (from, to) => {
   assert.ok(a >= 0 && b > a, from);
   return html.slice(a, b);
 };
-function device(library) {
+function device(library, musicService = "spotify") {
   const store = new Map([["lib", JSON.stringify(library)]]);
   const ctx = vm.createContext({
     console: { log() {}, warn() {} }, AbortSignal, encodeURIComponent, URL,
-    fetch: call, config: { familyCode: "TESTCODE" }, LIBRARY_KEY: "lib", LIBRARY_MAX: 500,
+    fetch: call, config: { familyCode: "TESTCODE", musicService }, refillArtwork() {}, LIBRARY_KEY: "lib", LIBRARY_MAX: 500,
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
   });
   vm.runInContext(
+    between("const SERVICES =", "function chooseService(") + between("function serviceLink(", "function openInService(") +
     between("const SPOTIFY_FULL_LOGO =", "let lastScannedBarcode") +
     between("function getLibrary()", "// ─── ") +
     between("async function syncLibraryToCloud()", "async function saveAlbumToSpotify") +
-    "\nthis.api = { getLibrary, addToLibrary, displayAlbum, syncLibraryToCloud, loadCloudLibrary };", ctx);
+    "\nthis.api = { getLibrary, addToLibrary, displayAlbum, syncLibraryToCloud, loadCloudLibrary, keepOnly, switchLibrary, serviceLink, serviceButtonText };", ctx);
   return ctx.api;
 }
 
@@ -50,7 +51,7 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
   assert.equal(owner.getLibrary()[0].playlistUri, mine.playlistUri, "the owner keeps their own playlist");
   const oldRecord = { ...fresh, id: uri, ...mine };
   kv.set("family:OLDAPP", JSON.stringify([oldRecord]));
-  await call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "OLDAPP", library_data: [{ ...oldRecord, uri: uri.replace("V", "W") }] }) });
+  await call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "OLDAPP", library_data: [{ ...oldRecord, uri: uri.replace("V", "W"), name: "Another Album", barcode: undefined }] }) });
   assert.equal(JSON.parse(kv.get("family:OLDAPP")).length, 2);
   assert.equal(kv.get("family:OLDAPP").includes("playlist"), false);
 
@@ -58,12 +59,12 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
   const shelfEl = {}; const el = id => (shelfEl[id] ??= {});
   const store = new Map([["lib", JSON.stringify([{ ...fresh, id: uri, ...mine }])]]);
   kv.set("family:TESTCODE", JSON.stringify([{ ...fresh, id: uri, ...mine }]));
-  const config = { familyCode: "TESTCODE", spotifyToken: "t", spotifyRefreshToken: "r", spotifyTokenExpiry: 9, spotifyScopes: "s", spotifySaveLibrary: true, devices: [{ id: "d", name: "n" }], defaultDevice: "d" };
+  const config = { familyCode: "TESTCODE", musicService: "spotify", spotifyToken: "t", spotifyRefreshToken: "r", spotifyTokenExpiry: 9, spotifyScopes: "s", spotifySaveLibrary: true, devices: [{ id: "d", name: "n" }], defaultDevice: "d" };
   const page = vm.createContext({ console: { log() {}, warn() {} }, AbortSignal, fetch: call, config, LIBRARY_KEY: "lib", LIBRARY_MAX: 500, tokenRefreshTimer: 0, clearTimeout,
     selectedDevice: "d", currentResult: { ...mine }, detailAlbum: null, document: { getElementById: el }, updateDefaultDeviceDropdown() {}, updateSpotifyUI() {}, showToast() {},
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } });
   vm.runInContext(between("function spotifyDisconnect()", "function isSpotifyConnected()") + between("function getLibrary()", "// ─── ") +
-    between("async function syncLibraryToCloud()", "// Same album on two devices") + "\nspotifyDisconnect();", page);
+    between("async function syncLibraryToCloud()", "async function loadCloudLibrary()") + between("const SERVICES =", "function chooseService(") + between("function spotifyContentURL(", "function isAmbiguousSpotify(") + "\nspotifyDisconnect();", page);
   await new Promise(r => setTimeout(r, 20));
   const kept = JSON.parse(store.get("lib"));
   assert.equal(kept.length, 1); assert.equal(kept[0].uri, uri);
@@ -83,112 +84,112 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
   pending = vm.runInContext("refreshSpotifyToken()", race); answer(reply);
   assert.equal(await pending, true); assert.equal(auth.spotifyToken, "new");
   kv.clear();
-  // Two family members hold the same legacy record: withheld, not falsely attributed.
-  const alice = device([legacy]), bob = device([legacy]);
-  await alice.syncLibraryToCloud();
-  assert.equal(await bob.loadCloudLibrary(), 0);
-  assert.equal(bob.displayAlbum(bob.getLibrary()[0]).image, null);
-
-  // Alice rescans. The cloud copy, Bob's existing copy and a new device all get the confirmed record.
-  alice.addToLibrary(fresh, "barcode");
-  assert.equal(alice.getLibrary().length, 1);
-  await alice.syncLibraryToCloud();
-  await bob.loadCloudLibrary();
-  const carol = device([]);
-  assert.equal(await carol.loadCloudLibrary(), 1);
-  for (const member of [alice, bob, carol]) {
-    const [record] = member.getLibrary();
-    const shown = member.displayAlbum(record);
-    assert.equal(member.getLibrary().length, 1);
-    assert.equal(record.catalogueSource, "spotify");
-    assert.deepEqual([shown.name, shown.artist, shown.image], ["Synthetic Album", "A, B", art]);
-    assert.equal(shown.attribution, "https://open.spotify.com/album/ABCDEFGHIJKLMNOPQRSTUV");
-  }
-
-  // A member still on version 1.0 (which drops the source fields) can't undo it.
-  await device([legacy]).syncLibraryToCloud();
-  const cloud = await (await call("/api/library/load?family_code=TESTCODE")).json();
-  assert.equal(cloud.length, 1);
-  assert.equal(cloud[0].catalogueSource, "spotify");
-  assert.equal(cloud[0].name, "Synthetic Album");
-
-  // Malformed shared records can't replace a legacy record, in the cloud or on a device.
-  for (const bad of [{ name: { x: 1 } }, { totalTracks: "<b>" }, { image: "javascript:alert(1)" }, { image: "https://evil.test/scdn.co/x" }, { catalogueSource: "mystery" }]) {
-    kv.clear();
-    await device([legacy]).syncLibraryToCloud();
-    await device([{ ...fresh, id: uri, ...bad }]).syncLibraryToCloud();
-    assert.equal(JSON.parse(kv.get("family:TESTCODE"))[0].name, legacy.name, JSON.stringify(bad));
-    kv.set("family:TESTCODE", JSON.stringify([{ ...fresh, id: uri, ...bad }]));
-    const dave = device([legacy]);
-    await dave.loadCloudLibrary();
-    assert.equal(dave.getLibrary()[0].name, legacy.name, JSON.stringify(bad));
-  }
-
-  // Records without a Spotify link (Apple Music only, every Android scan, MusicBrainz only) are shared too.
   const push = (...library_data) => call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "TESTCODE", library_data }) }).then(r => r.json());
   const stored = () => JSON.parse(kv.get("family:TESTCODE") || "[]");
+  const load = async () => (await call("/api/library/load?family_code=TESTCODE")).text();
+  const service = /spotify|scdn|apple|mzstatic|youtube|playlist|trackUris|matchedTracks/i;
+  const caa = "https://coverartarchive.org/release/11111111-2222-3333-4444-555555555555/front-250";
+  const mbid = "11111111-2222-3333-4444-555555555555";
   const appleArt = "https://is1-ssl.mzstatic.com/image/thumb/synthetic/600x600bb.jpg";
-  const apple = { id: "applemusic:album:1001", name: "Apple Album", artist: "Band", year: "1999", appleMusicId: "1001",
-    appleMusicUrl: "https://music.apple.com/gb/album/synthetic/1001", image: appleArt, imageLarge: appleArt, barcode: "0123456789012",
-    catalogueSource: "other", source: "barcode", scannedAt: "2026-02-01T00:00:00Z" };
-  const disc = { id: "local:nobody:rare disc", name: "Rare Disc", artist: "Nobody", year: "", catalogueSource: "other", source: "search", scannedAt: "2026-02-02T00:00:00Z" };
-  kv.clear();
-  assert.deepEqual(await push(apple, disc), { ok: true, total: 2, added: 2 });
-  assert.deepEqual(await push(apple, disc), { ok: true, total: 2, added: 0 });
-  const erin = device([]);
-  assert.equal(await erin.loadCloudLibrary(), 2);
-  assert.equal(await erin.loadCloudLibrary(), 0);
-  const shownApple = erin.displayAlbum(erin.getLibrary().find(r => r.appleMusicId));
-  assert.deepEqual([shownApple.name, shownApple.image, shownApple.attribution], ["Apple Album", appleArt, null]);
+  const discSpotify = { ...fresh, id: uri, barcode: "123456789012", mbid, mbTitle: "Synthetic Album (UK)", totalTracks: 9, scannedAt: "2026-02-03T00:00:00Z",
+    matchedTracks: [{ title: "T", spotifyUri: "spotify:track:ABCDEFGHIJKLMNOPQRSTUV" }], trackUris: ["spotify:track:ABCDEFGHIJKLMNOPQRSTUV"], ...mine };
+  const discApple = { id: "applemusic:album:1001", name: "Synthetic Album", artist: "A, B", year: "1999", appleMusicId: "1001", appleMusicUrl: "https://music.apple.com/gb/album/synthetic/1001",
+    image: appleArt, imageLarge: appleArt, barcode: "0123456789012", catalogueSource: "other", artworkSource: "other", source: "barcode", scannedAt: "2026-02-01T00:00:00Z",
+    matchedTracks: [{ title: "T", appleMusicId: "5" }] };
 
-  // Version 1.0 apps send no source: a record without a Spotify link is still not ambiguous.
-  kv.clear();
-  const { catalogueSource: _drop, ...apple10 } = apple;
-  await push(apple10);
-  assert.equal(stored()[0].catalogueSource, "other");
+  // The shelf holds no service's links, whichever app sends them, and passes on none that older apps stored.
+  for (const record of [discSpotify, discApple]) {
+    kv.clear();
+    assert.deepEqual(await push(record), { ok: true, total: 1, added: 1 });
+    assert.ok(!service.test(kv.get("family:TESTCODE")), kv.get("family:TESTCODE"));
+    kv.set("family:TESTCODE", JSON.stringify([record]));
+    assert.ok(!service.test(await load()));
+    await push();
+    assert.ok(!service.test(kv.get("family:TESTCODE")), "the next save cleans the stored copy");
+    let sent; const member = device([record], record === discApple ? "appleMusic" : "spotify");
+    kv.clear(); const put = env.SHELFPLAY_KV.put; env.SHELFPLAY_KV.put = async (k, v) => { sent = v; return put(k, v); };
+    await member.syncLibraryToCloud(); env.SHELFPLAY_KV.put = put;
+    assert.ok(!service.test(sent));
+  }
+  const neutral = device([]).keepOnly(discSpotify, null);
+  assert.ok(!service.test(JSON.stringify({ ...neutral })), JSON.stringify(neutral));
+  assert.equal(neutral.name, "Synthetic Album (UK)", "the disc's own title, not Spotify's");
 
-  // The same disc from Android (Apple ID) and the web (Spotify link) is one album, whichever arrives first.
-  // UPC-A and EAN-13 forms of one barcode are the same barcode.
-  const spotifyCopy = { ...fresh, id: uri, barcode: "123456789012", scannedAt: "2026-02-03T00:00:00Z" };
-  for (const order of [[apple, spotifyCopy], [spotifyCopy, apple]]) {
+  // One disc scanned by a Spotify user and an Apple Music user is one album, and each keeps their own links.
+  for (const order of [[discSpotify, discApple], [discApple, discSpotify]]) {
     kv.clear();
     for (const r of order) await push(r);
     assert.equal(stored().length, 1);
-    const [r] = stored();
-    assert.deepEqual([r.id, r.uri, r.appleMusicId, r.name], [uri, uri, "1001", order[0].name]);
-    const member = device([order[1]]);
-    await member.loadCloudLibrary();
-    assert.equal(member.getLibrary().length, 1);
-    assert.deepEqual([member.getLibrary()[0].id, member.getLibrary()[0].name], [uri, order[1].name]);
-    assert.notEqual(member.displayAlbum(member.getLibrary()[0]).name, "Saved release (rescan to confirm catalogue)");
+    const alice = device([discSpotify]), bob = device([discApple], "appleMusic");
+    for (const member of [alice, bob]) { await member.loadCloudLibrary(); assert.equal(member.getLibrary().length, 1); }
+    assert.equal(alice.getLibrary()[0].uri, uri); assert.equal(alice.getLibrary()[0].playlistUri, mine.playlistUri);
+    assert.equal(alice.displayAlbum(alice.getLibrary()[0]).image, art);
+    assert.equal(bob.getLibrary()[0].appleMusicId, "1001"); assert.equal(bob.getLibrary()[0].image, appleArt);
+    const carol = device([], "youtubeMusic");
+    assert.equal(await carol.loadCloudLibrary(), 1); assert.equal(await carol.loadCloudLibrary(), 0);
+    assert.ok(!service.test(JSON.stringify(carol.getLibrary())));
   }
 
-  // Two entries that a later record links together collapse into one.
+  // Switching service keeps every album and drops everything from the other service.
+  const both = { ...discApple, id: uri, uri, trackUris: ["spotify:track:x"], ...mine };
+  const sameName = [1, 2].map(n => ({ ...discApple, barcode: null, id: "applemusic:album:" + n, appleMusicId: String(n), name: "Weezer", artist: "Weezer" }));
+  const shelf = [discSpotify, both, ...sameName, { ...legacy, barcode: null, uri: uri.replace("A", "Z"), id: uri.replace("A", "Z") }];
+  const app = device([]);
+  const toApple = app.switchLibrary(shelf.slice(1), "appleMusic");
+  assert.equal(toApple.length, 4);
+  assert.ok(!/spotify|scdn|playlist|trackUris/i.test(JSON.stringify(toApple)));
+  assert.equal(toApple[0].appleMusicId, "1001"); assert.equal(toApple[0].image, appleArt);
+  const toSpotify = app.switchLibrary(shelf, "spotify");
+  assert.ok(!/apple|mzstatic/i.test(JSON.stringify(toSpotify)), JSON.stringify(toSpotify));
+  assert.equal(toSpotify.length, 4, "one disc held twice becomes one"); assert.equal(new Set(toSpotify.map(a => a.id)).size, 4);
+  assert.equal(toSpotify[0].uri, uri); assert.equal(toSpotify[0].playlistUri, mine.playlistUri);
+  const toYouTube = app.switchLibrary(shelf, "youtubeMusic");
+  assert.ok(!service.test(JSON.stringify(toYouTube)));
+  assert.equal(toYouTube.length, 4, "one disc held twice becomes one");
+
+  // A lookup that finishes after the user switched can't bring the old service back.
+  const late = device([], "appleMusic");
+  late.addToLibrary(discSpotify, "barcode");
+  assert.ok(!/spotify|scdn/i.test(JSON.stringify(late.getLibrary())));
+  assert.equal(late.getLibrary()[0].barcode, "123456789012");
+
+  // Each user is only ever sent to their own service.
+  const words = { name: "Rumours (Deluxe)", artist: "Fleetwood Mac", uri, appleMusicUrl: discApple.appleMusicUrl };
+  const goes = (s, a) => { const d = device([], s), l = d.serviceLink(a); return [l.url, d.serviceButtonText(a)]; };
+  assert.deepEqual(goes("spotify", words), ["https://open.spotify.com/album/ABCDEFGHIJKLMNOPQRSTUV", "Open in Spotify"]);
+  assert.deepEqual(goes("appleMusic", words), [discApple.appleMusicUrl, "Open in Apple Music"]);
+  assert.deepEqual(goes("youtubeMusic", words), ["https://music.youtube.com/search?q=Fleetwood%20Mac%20Rumours%20Deluxe", "Find in YouTube Music"]);
+  assert.deepEqual(goes("spotify", { ...words, uri: null }), ["https://open.spotify.com/search/Fleetwood%20Mac%20Rumours%20Deluxe", "Find in Spotify"]);
+  assert.deepEqual(goes("appleMusic", { ...words, appleMusicUrl: "https://evil.test/" }), ["https://music.apple.com/search?term=Fleetwood%20Mac%20Rumours%20Deluxe", "Find in Apple Music"]);
+
+  // A legacy record whose source is unknown takes the family's facts as a set.
   kv.clear();
-  const { barcode: _b, ...appleNoBarcode } = apple;
-  await push(appleNoBarcode, spotifyCopy);
+  await push({ ...discApple, barcode: "1234567", name: "Right Title", artist: "Right Artist" });
+  const old = device([{ ...legacy, barcode: "1234567" }]);
+  assert.notEqual(old.displayAlbum(old.getLibrary()[0]).name, "Right Title");
+  await old.loadCloudLibrary();
+  assert.equal(old.getLibrary().length, 1);
+  assert.equal(old.displayAlbum(old.getLibrary()[0]).name, "Right Title");
+
+  // Scanning again doesn't duplicate, and a cover scan keeps the disc's barcode.
+  const erin = device([]);
+  erin.addToLibrary(fresh, "barcode"); erin.addToLibrary({ ...fresh, barcode: null }, "cover");
+  assert.deepEqual([erin.getLibrary().length, erin.getLibrary()[0].barcode], [1, "123"]);
+
+  // Entries a later record links together collapse; different barcodes stay apart; Cover Art Archive covers are shared.
+  kv.clear();
+  await push({ name: "Rare", artist: "Nobody", source: "search" });
+  await push({ name: "Rare", artist: "Nobody", barcode: "5550001", mbid, image: caa });
+  assert.deepEqual([stored().length, stored()[0].barcode, stored()[0].image, stored()[0].id], [1, "5550001", caa, "barcode:5550001"]);
+  await push({ name: "Rare", artist: "Nobody", barcode: "5550002" });
   assert.equal(stored().length, 2);
-  await push({ ...spotifyCopy, appleMusicId: "1001" });
-  assert.equal(stored().length, 1);
 
-  // Different albums stay apart: other editions on Spotify, and self-titled albums with different IDs.
+  // Unusable or hostile records are skipped or trimmed, and can't spoil what's there.
   kv.clear();
-  await push(spotifyCopy, { ...spotifyCopy, id: uri.replace("A", "Z"), uri: uri.replace("A", "Z") },
-    { ...appleNoBarcode, id: "applemusic:album:1", appleMusicId: "1", name: "Weezer", artist: "Weezer" },
-    { ...appleNoBarcode, id: "applemusic:album:2", appleMusicId: "2", name: "Weezer", artist: "Weezer" },
-    { ...disc, name: "Weezer", artist: "Weezer", barcode: "5550001" });
-  assert.equal(stored().length, 5);
-  const frank = device([]);
-  assert.equal(await frank.loadCloudLibrary(), 5);
-
-  // Links and artwork are checked before other people's devices see them; unusable records are skipped.
-  kv.clear();
-  await push({ ...apple, appleMusicUrl: "https://evil.test/", image: "javascript:alert(1)", playlistUri: "spotify:playlist:x", extra: 1 },
-    { name: "" }, { name: { x: 1 } }, { name: "No link", catalogueSource: "spotify" }, null, "x");
-  assert.equal(stored().length, 1);
-  assert.deepEqual([stored()[0].appleMusicUrl, stored()[0].image, stored()[0].playlistUri, stored()[0].extra], [undefined, undefined, undefined, undefined]);
-  await push({ ...spotifyCopy, appleMusicUrl: "https://evil.test/" });
-  assert.equal(stored()[0].appleMusicUrl, undefined);
+  assert.equal((await push({ name: "" }, { name: { x: 1 } }, { name: "x", artist: 5 }, { name: "y".repeat(501) }, null, "x")).total, 0);
+  await push({ name: "Trim", artist: "Me", barcode: "<b>", mbid: "x", mbTrackCount: "<b>", image: "https://evil.test/coverartarchive.org/x", source: "zzz", scannedAt: "never", extra: 1 });
+  assert.deepEqual(Object.keys(stored()[0]).sort(), ["artist", "catalogueSource", "id", "name", "scannedAt", "source", "year"]);
+  assert.equal(stored()[0].source, "barcode");
 
   // Track numbers from shared records are never written out as HTML.
   const els = { trackListContent: {} };

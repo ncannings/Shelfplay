@@ -95,6 +95,10 @@ final class AppleMusicService {
         try await player.play()
     }
 
+    func stop() {
+        if isAuthorized { ApplicationMusicPlayer.shared.stop() }
+    }
+
     @discardableResult
     func openInMusicApp(_ album: AlbumResult) -> Bool {
         let url: URL?
