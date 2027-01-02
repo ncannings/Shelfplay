@@ -255,6 +255,25 @@ final class AppModel {
         present(right, alternatives: alts, note: presentation.note)
     }
 
+    /// Playlists, speakers and sign-in belong to the user's Spotify account, so they go when it's disconnected.
+    /// The albums stay on the shelf.
+    func disconnectSpotify() {
+        spotifyAuth.disconnect()
+        settings.spotifyDeviceID = ""
+        settings.spotifyDeviceName = ""
+        settings.saveToSpotifyLibrary = false
+        spotifyDevices = []
+        for item in (try? context.fetch(FetchDescriptor<ShelfAlbum>())) ?? [] {
+            var album = item.result
+            guard album.playlistID != nil || album.playlistURI != nil || album.playlistURL != nil else { continue }
+            album.playlistID = nil; album.playlistURI = nil; album.playlistURL = nil
+            item.update(from: album)
+        }
+        try? context.save()
+        // Saving the family shelf also clears playlist links an older version stored there.
+        syncInBackground()
+    }
+
     func delete(_ album: AlbumResult) {
         let all = (try? context.fetch(FetchDescriptor<ShelfAlbum>())) ?? []
         for item in all where item.key == album.libraryKey { context.delete(item) }
@@ -335,7 +354,9 @@ final class AppModel {
     }
 
     func refreshSpotifyDevices() async {
-        spotifyDevices = await spotify.devices()
+        let found = await spotify.devices()
+        guard spotify.isConnected else { return }
+        spotifyDevices = found
         if settings.spotifyDeviceID.isEmpty, let first = spotifyDevices.first {
             settings.spotifyDeviceID = first.id
             settings.spotifyDeviceName = first.name
@@ -378,7 +399,7 @@ final class AppModel {
         if spotify.isConnected, updated.playlistURI == nil, !(updated.trackURIs ?? []).isEmpty {
             progress("Creating Spotify playlist…")
             let name = updated.artist.isEmpty ? updated.name : "\(updated.name) — \(updated.artist)"
-            if let p = try? await spotify.createPlaylist(name: name, trackURIs: updated.trackURIs ?? []) {
+            if let p = try? await spotify.createPlaylist(name: name, trackURIs: updated.trackURIs ?? []), spotify.isConnected {
                 updated.playlistID = p.id
                 updated.playlistURI = p.uri
                 updated.playlistURL = p.url

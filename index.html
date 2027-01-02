@@ -993,8 +993,14 @@ if (GA_ID) {
     </div>
 
     <div class="settings-info">
-      Connect Spotify for device control, library saves, and track listings. Requires admin code.
+      Connect Spotify for device control, playlists, and track listings. Requires admin code.
+      Disconnecting removes your sign-in, speakers and playlist links from ShelfPlay. Your albums stay on the shelf.
     </div>
+
+    <label class="settings-info" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+      <input type="checkbox" id="spotifySaveLibrary" onchange="onSaveLibraryChange()">
+      Save scanned albums to my Spotify library
+    </label>
   </div>
 
   <!-- Devices Section (admin only) -->
@@ -1083,7 +1089,7 @@ if (GA_ID) {
   <div class="settings-section admin-section" id="adminSyncSection" style="display:none">
     <div class="settings-section-title"><span class="icon">&#9729;</span> Admin &mdash; Cloud Sync</div>
     <div class="settings-info" style="margin-top:0">
-      Albums are saved to your Spotify Library on each scan. Force sync saves all library albums.
+      Syncs the family shelf now. If saving to your Spotify library is on, it also saves every album on the shelf there.
     </div>
     <div class="btn-row">
       <button class="btn-secondary" onclick="forceSync()">Force Sync Now</button>
@@ -1220,6 +1226,7 @@ const config = {
   adminCode: '',
   familyCode: '',
   defaultDevice: '',
+  spotifySaveLibrary: false,
   devices: []
 };
 
@@ -1252,7 +1259,7 @@ async function spotifyLogin() {
     client_id: SPOTIFY_CLIENT_ID,
     response_type: 'code',
     redirect_uri: getRedirectUri(),
-    scope: 'user-read-playback-state user-modify-playback-state user-library-modify user-library-read playlist-modify-private playlist-modify-public',
+    scope: 'user-read-playback-state user-modify-playback-state user-library-modify playlist-modify-private',
     code_challenge_method: 'S256',
     code_challenge: challenge,
     show_dialog: 'true'
@@ -1322,16 +1329,19 @@ async function handleOAuthCallback() {
 }
 
 async function refreshSpotifyToken() {
-  if (!config.spotifyRefreshToken) return false;
+  const sent = config.spotifyRefreshToken;
+  if (!sent) return false;
 
   try {
     const r = await fetch('/api/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: config.spotifyRefreshToken })
+      body: JSON.stringify({ refresh_token: sent })
     });
 
     const data = await r.json();
+    // Disconnected (or refreshed elsewhere) while waiting: keep the newer state.
+    if (config.spotifyRefreshToken !== sent) return !!config.spotifyToken;
     if (data.access_token) {
       config.spotifyToken = data.access_token;
       if (data.refresh_token) config.spotifyRefreshToken = data.refresh_token;
@@ -1367,9 +1377,36 @@ function spotifyDisconnect() {
   config.spotifyToken = '';
   config.spotifyRefreshToken = '';
   config.spotifyTokenExpiry = 0;
+  config.spotifyScopes = '';
+  config.spotifySaveLibrary = false;
+  config.devices = [];
+  config.defaultDevice = '';
+  selectedDevice = null;
+  if (tokenRefreshTimer) clearTimeout(tokenRefreshTimer);
   localStorage.setItem('shelfplay_config', JSON.stringify(config));
+  forgetSpotifyPlaylists();
+  for (let n = 1; n <= 3; n++) for (const f of ['name', 'id']) document.getElementById(`dev${n}${f}`).value = '';
+  document.getElementById('spotifySaveLibrary').checked = false;
+  document.getElementById('deviceList').innerHTML = '<div class="settings-info">Connect Spotify first, then fetch your active devices.</div>';
+  updateDefaultDeviceDropdown();
   updateSpotifyUI();
+  // Saving the family shelf also clears playlist links an older version stored there.
+  syncLibraryToCloud().catch(() => {});
   showToast('Spotify disconnected');
+}
+
+// Playlists, speakers and sign-in belong to the user's Spotify account, so they go when it's disconnected.
+// The albums stay on the shelf.
+function forgetSpotifyPlaylists() {
+  saveLibrary(getLibrary().map(({ playlistId, playlistUri, playlistUrl, ...album }) => album));
+  for (const a of [currentResult, detailAlbum]) {
+    if (a) { delete a.playlistId; delete a.playlistUri; delete a.playlistUrl; }
+  }
+}
+
+function onSaveLibraryChange() {
+  config.spotifySaveLibrary = document.getElementById('spotifySaveLibrary').checked;
+  localStorage.setItem('shelfplay_config', JSON.stringify(config));
 }
 
 function isSpotifyConnected() {
@@ -2045,32 +2082,9 @@ async function searchSpotifyTracks(tracks) {
   return results;
 }
 
-async function findExistingPlaylist(name) {
-  if (!await ensureSpotifyToken()) return null;
-  const headers = { 'Authorization': `Bearer ${config.spotifyToken}` };
-  try {
-    // Check first 50 playlists for a match
-    const r = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
-      headers, signal: AbortSignal.timeout(8000)
-    });
-    if (!r.ok) return null;
-    const d = await r.json();
-    const match = (d.items || []).find(p => p.name === name);
-    if (match) return { id: match.id, uri: match.uri, url: match.external_urls?.spotify || '' };
-  } catch(e) { console.warn('Playlist search failed:', e); }
-  return null;
-}
-
 async function createSpotifyPlaylist(name, trackUris) {
   if (!await ensureSpotifyToken()) throw new Error('Not connected to Spotify');
   const headers = { 'Authorization': `Bearer ${config.spotifyToken}`, 'Content-Type': 'application/json' };
-
-  // Check for existing playlist with same name
-  const existing = await findExistingPlaylist(name);
-  if (existing) {
-    console.log('Found existing playlist:', existing.id);
-    return existing;
-  }
 
   // Create private playlist via /v1/me/playlists
   const r = await fetch('https://api.spotify.com/v1/me/playlists', {
@@ -2175,7 +2189,7 @@ async function buildPlaylist() {
     currentResult._origName = currentResult.name;
     currentResult.matchedTracks = matched;
     currentResult.trackUris = trackUris;
-    if (playlistInfo) {
+    if (playlistInfo && config.spotifyToken) {
       currentResult.playlistId = playlistInfo.id;
       currentResult.playlistUri = playlistInfo.uri;
       currentResult.playlistUrl = playlistInfo.url;
@@ -2477,17 +2491,6 @@ async function callBackendVision(base64) {
     headers['X-Admin-Code'] = config.adminCode;
   }
   const body = { image_base64: base64 };
-  // Send spotify user id for rate limiting
-  if (config.spotifyToken) {
-    try {
-      const me = await fetch('https://api.spotify.com/v1/me', {
-        headers: { 'Authorization': `Bearer ${config.spotifyToken}` },
-        signal: AbortSignal.timeout(5000)
-      });
-      const meData = await me.json();
-      if (meData.id) body.spotify_user_id = meData.id;
-    } catch(e) {}
-  }
 
   const r = await fetch('/api/vision', {
     method: 'POST',
@@ -2758,6 +2761,7 @@ async function playOnDeviceDetail() {
     const playlistName = artistName ? `${albumTitle} — ${artistName}` : albumTitle;
     try {
       const pInfo = await createSpotifyPlaylist(playlistName, detailAlbum.trackUris);
+      if (!config.spotifyToken) throw new Error('Spotify was disconnected');
       detailAlbum.playlistId = pInfo.id;
       detailAlbum.playlistUri = pInfo.uri;
       detailAlbum.playlistUrl = pInfo.url;
@@ -2913,8 +2917,8 @@ async function showResult(data, source) {
     syncLibraryToCloud().catch(e => console.warn('Cloud sync:', e));
   }
 
-  // Spotify library save (admin only)
-  if (config.adminCode && data.uri) {
+  // Spotify library save (admin only, and only if the user turned it on)
+  if (config.adminCode && config.spotifySaveLibrary && data.uri) {
     saveAlbumToSpotify(data.uri).catch(e => console.warn('Spotify save:', e));
   }
 }
@@ -3437,8 +3441,8 @@ async function forceSync() {
     status('Family load: ' + e.message);
   }
 
-  // 3. Save albums to Spotify Library (admin only)
-  if (config.adminCode && await ensureSpotifyToken()) {
+  // 3. Save albums to Spotify Library (admin only, and only if the user turned it on)
+  if (config.adminCode && config.spotifySaveLibrary && await ensureSpotifyToken()) {
     const lib = getLibrary();
     let added = 0;
     let errors = 0;
@@ -3470,7 +3474,8 @@ async function syncLibraryToCloud() {
     await fetch('/api/library/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ family_code: code, library_data: lib }),
+      // Playlists belong to one member's own Spotify account: never shared.
+      body: JSON.stringify({ family_code: code, library_data: lib.map(({ playlistId, playlistUri, playlistUrl, ...a }) => a) }),
       signal: AbortSignal.timeout(10000)
     });
     console.log('Cloud library synced:', lib.length, 'albums');
@@ -3655,6 +3660,7 @@ function loadSettings() {
       document.getElementById('adminCodeSection').style.display = '';
       verifyAdminCode(config.adminCode);
     }
+    document.getElementById('spotifySaveLibrary').checked = !!config.spotifySaveLibrary;
     updateFamilyUI();
 
     config.devices.forEach((dev, i) => {
