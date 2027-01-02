@@ -53,6 +53,23 @@ const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", imag
   await call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "OLDAPP", library_data: [{ ...oldRecord, uri: uri.replace("V", "W") }] }) });
   assert.equal(JSON.parse(kv.get("family:OLDAPP")).length, 2);
   assert.equal(kv.get("family:OLDAPP").includes("playlist"), false);
+
+  // Disconnecting forgets account data but keeps the albums, and clears the family copy.
+  const shelfEl = {}; const el = id => (shelfEl[id] ??= {});
+  const store = new Map([["lib", JSON.stringify([{ ...fresh, id: uri, ...mine }])]]);
+  kv.set("family:TESTCODE", JSON.stringify([{ ...fresh, id: uri, ...mine }]));
+  const config = { familyCode: "TESTCODE", spotifyToken: "t", spotifyRefreshToken: "r", spotifyTokenExpiry: 9, spotifyScopes: "s", spotifySaveLibrary: true, devices: [{ id: "d", name: "n" }], defaultDevice: "d" };
+  const page = vm.createContext({ console: { log() {}, warn() {} }, AbortSignal, fetch: call, config, LIBRARY_KEY: "lib", LIBRARY_MAX: 500, tokenRefreshTimer: 0, clearTimeout,
+    selectedDevice: "d", currentResult: { ...mine }, detailAlbum: null, document: { getElementById: el }, updateDefaultDeviceDropdown() {}, updateSpotifyUI() {}, showToast() {},
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } });
+  vm.runInContext(between("function spotifyDisconnect()", "function isSpotifyConnected()") + between("function getLibrary()", "// ─── ") +
+    between("async function syncLibraryToCloud()", "// Same album on two devices") + "\nspotifyDisconnect();", page);
+  await new Promise(r => setTimeout(r, 20));
+  const kept = JSON.parse(store.get("lib"));
+  assert.equal(kept.length, 1); assert.equal(kept[0].uri, uri);
+  assert.equal(store.get("lib").includes("playlist"), false);
+  assert.equal(kv.get("family:TESTCODE").includes("playlist"), false);
+  assert.deepEqual([config.spotifyToken, config.spotifyRefreshToken, config.spotifySaveLibrary, config.devices.length, config.defaultDevice, page.selectedDevice, page.currentResult.playlistUri], ["", "", false, 0, "", null, undefined]);
   kv.clear();
   // Two family members hold the same legacy record: withheld, not falsely attributed.
   const alice = device([legacy]), bob = device([legacy]);

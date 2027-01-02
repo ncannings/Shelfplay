@@ -56,6 +56,10 @@ No sign-up, no ads, no tracking.
 
 About Spotify: Look up albums in the Spotify app today, without connecting your account to ShelfPlay: ShelfPlay opens a Spotify search for the album. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. Wider access is subject to Spotify's approval.
 
+## What's New (1.0.2)
+
+Connecting Spotify now asks for fewer permissions, and disconnecting also removes your playlist links and speaker choice. Clearer wording when ShelfPlay opens a search in Spotify.
+
 ## What's New (1.0.1)
 
 Updated artwork presentation and improved source attribution for linked music metadata. Clarified the availability of Spotify features.

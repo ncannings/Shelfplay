@@ -51,7 +51,7 @@ struct SettingsView: View {
                         }
                         Button("Refresh speakers") { Task { await model.refreshSpotifyDevices() } }
                         Toggle("Save scans to Spotify library", isOn: $settings.saveToSpotifyLibrary)
-                        Button("Disconnect Spotify", role: .destructive) { model.spotifyAuth.disconnect() }
+                        Button("Disconnect Spotify", role: .destructive) { model.disconnectSpotify() }
                     } else {
                         Button {
                             Task { await connectSpotify() }
