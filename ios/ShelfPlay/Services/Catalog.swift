@@ -93,6 +93,14 @@ enum Catalog {
         return await musicBrainzAlbums(words.map { "(releasegroup:\($0) OR artist:\($0))" }.joined(separator: " AND "), words: words, limit: limit)
     }
 
+    /// For text read from a cover: allows small spelling mistakes in both.
+    static func musicBrainzAlbums(artist: String, title: String, limit: Int = 5) async -> [AlbumResult] {
+        let a = Array(TextNormalizer.tokens(artist).prefix(5)), t = Array(TextNormalizer.tokens(title).prefix(6))
+        guard !a.isEmpty, !t.isEmpty else { return [] }
+        let all = { (field: String, words: [String]) in words.map { "\(field):\($0)\($0.count >= 3 ? "~" : "")" } }
+        return await musicBrainzAlbums((all("artist", a) + all("releasegroup", t)).joined(separator: " AND "), words: a + t, limit: limit)
+    }
+
     /// At least one title word and one artist word are among `words` (for noisy cover text).
     static func musicBrainzAlbums(anyOf words: [String], limit: Int = 10) async -> [AlbumResult] {
         let words = Array(words.prefix(12))
@@ -129,7 +137,7 @@ enum Catalog {
             album.imageLarge = URL(string: "https://coverartarchive.org/release-group/\(g.id)/front-500")
             album.artworkSource = "other"
             let own = Set(TextNormalizer.tokens("\(g.title) \(artist)"))
-            let fit = own.isEmpty ? 0 : Double(own.intersection(wanted).count) / Double(own.count)
+            let fit = own.isEmpty ? 0 : Double(own.filter { w in wanted.contains(w) || (w.count >= 4 && wanted.contains { TextNormalizer.levenshtein($0, w) <= 1 }) }.count) / Double(own.count)
             let score = 2 * fit + log10(Double(1 + (g.releases?.count ?? 0))) / 2 - ((g.secondary ?? []).isEmpty ? 0 : 0.5)
             return (album, score)
         }

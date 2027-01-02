@@ -190,7 +190,10 @@ final class CoverMatcher {
             }
         } else {
             // One request a second: the best few readings, then whatever words are on the sleeve.
-            for t in albumTerms.prefix(3) { found += await Catalog.musicBrainzAlbums(term: t, limit: 5) }
+            for g in guesses.prefix(2) where TextNormalizer.normalize(g.artist) != TextNormalizer.normalize(g.title) {
+                found += await Catalog.musicBrainzAlbums(artist: g.artist, title: g.title)
+            }
+            if found.isEmpty { for t in albumTerms.prefix(2) { found += await Catalog.musicBrainzAlbums(term: t, limit: 5) } }
             if found.isEmpty {
                 var seen = Set<String>()
                 found = await Catalog.musicBrainzAlbums(anyOf: lines.prefix(6).flatMap { TextNormalizer.tokens($0.text) }.filter { seen.insert($0).inserted })
