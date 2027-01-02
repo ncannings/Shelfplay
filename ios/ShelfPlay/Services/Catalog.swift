@@ -25,7 +25,7 @@ enum Catalog {
         await fetch(url, timeout: timeout).data
     }
 
-    /// MusicBrainz allows about one request a second and often answers 503 when busy.
+    /// MusicBrainz allows about one request a second, and when busy asks clients to try again a second later.
     private actor Turnstile {
         private var next = Date.distantPast
         func wait() async {
@@ -37,7 +37,7 @@ enum Catalog {
     private static let musicBrainzTurnstile = Turnstile()
 
     private static func musicBrainz(_ path: String, _ q: [String: String], timeout: TimeInterval = 8) async -> Data? {
-        for _ in 0..<5 {
+        for _ in 0..<8 {
             await musicBrainzTurnstile.wait()
             if Task.isCancelled { return nil }
             let (status, data) = await fetch(url("https://musicbrainz.org/ws/2/\(path)", q), timeout: timeout)
@@ -70,10 +70,10 @@ enum Catalog {
         let releases: [Release]?
     }
 
-    /// Unique (by title+artist) releases for a barcode.
-    static func musicBrainzReleases(barcode: String) async -> [MBRelease] {
+    /// Unique (by title+artist) releases for a barcode; nil if MusicBrainz couldn't be reached.
+    static func musicBrainzReleases(barcode: String) async -> [MBRelease]? {
         guard let data = await musicBrainz("release/", ["query": "barcode:\(barcode)", "fmt": "json", "limit": "10"]),
-              let s = try? JSONDecoder().decode(MBSearch.self, from: data) else { return [] }
+              let s = try? JSONDecoder().decode(MBSearch.self, from: data) else { return nil }
         var seen = Set<String>()
         return (s.releases ?? []).compactMap { r in
             let rel = MBRelease(mbid: r.id, title: r.title, artist: r.artistCredit?.first?.name ?? "",

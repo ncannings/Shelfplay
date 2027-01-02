@@ -10,7 +10,7 @@ import java.io.File
  * The user's shelf, stored as one JSON array in the web/iOS library format.
  * Small enough (hundreds of records) that a whole-file rewrite per change is fine.
  */
-class Shelf(context: Context) {
+class Shelf(context: Context, private val service: () -> MusicService) {
     private val file = File(context.filesDir, "shelf.json")
     private val _albums = MutableStateFlow(load())
     val albums: StateFlow<List<AlbumResult>> = _albums.asStateFlow()
@@ -29,7 +29,9 @@ class Shelf(context: Context) {
 
     /** Upsert, merging with any existing entry for the same record. Returns the stored album. */
     @Synchronized
-    fun save(album: AlbumResult): AlbumResult {
+    fun save(result: AlbumResult): AlbumResult {
+        // A lookup may finish after the user switched service.
+        val album = result.keeping(service())
         val all = _albums.value
         val existing = all.firstOrNull { it.isSameRecord(album) }
         val merged = if (existing != null) {
@@ -42,6 +44,12 @@ class Shelf(context: Context) {
         persist(all.filter { it !== existing && it.libraryKey != merged.libraryKey } + merged)
         return merged
     }
+
+    /** Drops every other service's links and artwork. Albums stay; two links to one album become one. */
+    @Synchronized
+    fun keepOnly(service: MusicService) = persist(
+        _albums.value.map { it.keeping(service) }.groupBy { it.libraryKey }.values.map { same -> same.reduce { a, b -> a.merge(b) } },
+    )
 
     @Synchronized
     fun delete(album: AlbumResult) = persist(_albums.value.filter { it.libraryKey != album.libraryKey })

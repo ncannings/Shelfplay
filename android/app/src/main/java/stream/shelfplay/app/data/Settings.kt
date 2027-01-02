@@ -11,6 +11,8 @@ class Settings(context: Context) {
 
     var preferredService by pref("preferredService", MusicService.Spotify.name,
         get = { runCatching { MusicService.valueOf(it) }.getOrDefault(MusicService.Spotify) }, set = { it.name })
+    /** False until the user has picked a service; the picker is shown first. */
+    var serviceChosen by boolPref("serviceChosen", false)
     var familyCode by stringPref("familyCode", "")
     var autoCapture by boolPref("autoCapture", true)
     /** Spotify's development mode allows only a few invited accounts, so connecting is hidden behind the worker's ADMIN_CODE. */

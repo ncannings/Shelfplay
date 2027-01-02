@@ -60,6 +60,7 @@ struct AlbumDetailView: View {
             }
         }
         .task(id: album.libraryKey) { await loadTracks() }
+        .task { if let updated = await model.addArtwork(to: album) { album = updated } }
     }
 
     private var header: some View {

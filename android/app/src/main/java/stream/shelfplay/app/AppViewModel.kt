@@ -49,7 +49,8 @@ enum class ScanMode(val label: String) { Barcode("Barcode"), Cover("Cover") }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
-    val shelf = Shelf(app)
+    val shelf = Shelf(app) { settings.preferredService }
+    private val usesAppleMusic get() = settings.preferredService == MusicService.AppleMusic
 
     var mode by mutableStateOf(ScanMode.Barcode)
     var busyMessage by mutableStateOf<String?>(null)
@@ -80,6 +81,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toastJob = viewModelScope.launch { delay(if (message.length > 60) 5500 else 3000); toast = null }
     }
 
+    // Music service ----------------------------------------------------------------------------
+
+    /** One service at a time. Switching removes the other service's links and artwork; albums stay. */
+    fun chooseService(service: MusicService) {
+        if (settings.serviceChosen && service == settings.preferredService) return
+        settings.preferredService = service
+        settings.serviceChosen = true
+        shelf.keepOnly(service)
+        syncInBackground()
+        refillArtwork()
+    }
+
+    private var refillJob: Job? = null
+
+    /** Looks up covers for records without one, after a switch or a family sync. */
+    private fun refillArtwork() {
+        if (refillJob?.isActive == true) return
+        refillJob = viewModelScope.launch {
+            val tried = HashSet<String>()
+            while (tried.size < 100) {
+                val album = shelf.albums.value.firstOrNull { it.image == null && it.catalogueSource == "other" && it.libraryKey !in tried } ?: break
+                tried += album.libraryKey
+                addArtwork(album)
+            }
+        }
+    }
+
+    /** Finds a cover for an album on the shelf and saves it. Null if there's nothing to add. */
+    suspend fun addArtwork(album: AlbumResult): AlbumResult? {
+        if (album.image != null || album.catalogueSource != "other") return null
+        val service = settings.preferredService
+        val found = artwork(album) ?: return null
+        val current = shelf.albums.value.firstOrNull { it.libraryKey == album.libraryKey && it.image == null } ?: return null
+        if (settings.preferredService != service) return null
+        return shelf.save(current.copy(
+            image = found.image, imageLarge = found.imageLarge, artworkSource = "other",
+            appleMusicID = current.appleMusicID ?: found.appleMusicID, appleMusicURL = current.appleMusicURL ?: found.appleMusicURL,
+        ))
+    }
+
+    private suspend fun artwork(album: AlbumResult): AlbumResult? {
+        fun same(f: AlbumResult) = TextNormalizer.normalize(f.name) == TextNormalizer.normalize(album.name) &&
+            TextNormalizer.similarity(f.artist, album.artist) > 0.5
+        if (usesAppleMusic) Catalog.appleMusicAlbum(album.artist, album.name)?.takeIf(::same)?.let { return it }
+        album.mbid?.let { Catalog.coverArt(it) }?.let { (s, l) -> return album.copy(image = s, imageLarge = l) }
+        return Catalog.musicBrainzAlbums("${album.artist} ${album.name}", 5).firstOrNull(::same)
+    }
+
     // Barcode ----------------------------------------------------------------------------------
 
     fun handleBarcode(raw: String) {
@@ -95,8 +144,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busyMessage = "Looking up $code…"
             try {
                 val mb = async { Catalog.musicBrainzReleases(code) }
-                val am = async { Catalog.appleMusicAlbum(code) }
-                val releases = mb.await()
+                val am = async { if (usesAppleMusic) Catalog.appleMusicAlbum(code) else null }
+                val answer = mb.await()
+                val releases = answer.orEmpty()
                 val appleMusic = am.await()
 
                 if (appleMusic != null) {
@@ -117,6 +167,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         busyMessage = "${rel.artist} — ${rel.title}"
                         presentRelease(rel, code)
                     }
+                    answer == null -> { lastBarcode = null; status = "MusicBrainz is busy"; show("MusicBrainz is busy. Scan again in a moment.") }
                     else -> { status = "No match for $code — try Search"; show("$code wasn’t found in any catalogue") }
                 }
             } finally {
@@ -134,7 +185,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun presentRelease(rel: MBRelease, barcode: String) {
-        val found = viewModelScope.async { Catalog.appleMusicAlbum(rel.artist, rel.title) }
+        val found = viewModelScope.async { if (usesAppleMusic) Catalog.appleMusicAlbum(rel.artist, rel.title) else null }
         val art = viewModelScope.async { Catalog.coverArt(rel.mbid) }
         var album = found.await() ?: AlbumResult(name = rel.title, artist = rel.artist, year = rel.year, catalogueSource = "other", artworkSource = "other")
         art.await()?.let { (s, l) -> album = album.copy(image = s, imageLarge = l, artworkSource = "other") }
@@ -170,7 +221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun identifyCover(photo: Bitmap, frame: FrameHint?) {
         val s = settings
         try {
-            val outcome = CoverMatcher(s.cloudCovers, s.geminiKey, s.adminCode).identify(photo, frame) { busyMessage = it }
+            val outcome = CoverMatcher(s.cloudCovers, s.geminiKey, s.adminCode, s.preferredService).identify(photo, frame) { busyMessage = it }
             busyMessage = null
             present(outcome.best, outcome.alternatives, outcome.note)
         } catch (e: Exception) {
@@ -196,7 +247,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return emptyList()
         }
         val merged = LinkedHashMap<String, AlbumResult>()
-        for (a in Catalog.appleMusicAlbums(t, 10)) {
+        for (a in if (usesAppleMusic) Catalog.appleMusicAlbums(t, 10) else Catalog.musicBrainzAlbums(t)) {
             val key = TextNormalizer.albumKey(a.artist, a.name)
             merged[key] = merged[key]?.merge(a) ?: a
         }
@@ -213,7 +264,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun present(album: AlbumResult, alternatives: List<AlbumResult> = emptyList(), note: String? = null) {
         val saved = shelf.save(album.copy(scannedAt = Instant.now().toString()))
         stack.removeAll { it is Screen.Result || it is Screen.Editions }
-        push(Screen.Result(ResultPresentation(saved, alternatives, note)))
+        push(Screen.Result(ResultPresentation(saved, alternatives.map { it.keeping(settings.preferredService) }, note)))
         status = "Album found"
         onSuccess?.invoke()
         syncInBackground()
@@ -223,7 +274,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Playback ---------------------------------------------------------------------------------
 
-    fun open(album: AlbumResult, service: MusicService = settings.preferredService) {
+    fun open(album: AlbumResult) {
+        val service = settings.preferredService
         if (!Open.album(getApplication(), album, service)) show("Couldn’t open ${service.displayName}")
     }
 
@@ -256,14 +308,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             for (album in remote) {
                 val existing = shelf.albums.value.firstOrNull { it.isSameRecord(album) }
                 if (existing != null) {
-                    // Playlists belong to each member's own Spotify account.
-                    shelf.save(existing.merge(album).copy(playlistURI = existing.playlistURI))
+                    shelf.save(existing.merge(album))
                 } else {
-                    shelf.save(album.copy(playlistID = null, playlistURI = null, playlistURL = null))
+                    shelf.save(album)
                     added++
                 }
             }
             val total = FamilySync.save(code, shelf.albums.value)
+            refillArtwork()
             "Synced — $added new, $total on the family shelf"
         } catch (e: Exception) {
             e.message ?: "Sync failed"

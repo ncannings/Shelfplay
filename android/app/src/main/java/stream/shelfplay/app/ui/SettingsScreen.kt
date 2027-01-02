@@ -83,17 +83,17 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             onDismiss = { adminDialog = false },
         )
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Section("Play with")
+            Section("Your music service")
             MusicService.entries.forEach { service ->
                 Row(
-                    Modifier.fillMaxWidth().selectable(s.preferredService == service, onClick = { s.preferredService = service }).padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().selectable(s.preferredService == service, onClick = { vm.chooseService(service) }).padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = s.preferredService == service, onClick = { s.preferredService = service })
+                    RadioButton(selected = s.preferredService == service, onClick = { vm.chooseService(service) })
                     Text(service.displayName)
                 }
             }
-            Footer("Albums open in the app you choose. Apple Music opens the exact album when it has a match. Spotify and YouTube Music usually open a search for it.")
+            Footer("ShelfPlay uses one service at a time. Apple Music opens the exact album when it has a match. Spotify and YouTube Music open a search for it. Switching removes the other service’s links and artwork from this phone. Your albums stay on the shelf.")
 
             Divider()
             Section("Cover recognition")

@@ -100,7 +100,7 @@ final class AppModel {
 
     private var refilling = false
 
-    /// Looks up covers for records without one, after a switch, a scan or a family sync.
+    /// Looks up covers for records without one, after a switch or a family sync.
     private func refillArtwork() {
         guard !refilling else { return }
         refilling = true
@@ -110,17 +110,23 @@ final class AppModel {
             while tried.count < 100,
                   let album = shelf().first(where: { $0.image == nil && $0.catalogueSource == "other" && !tried.contains($0.libraryKey) }) {
                 tried.insert(album.libraryKey)
-                let service = settings.preferredService
-                guard let found = await artwork(for: album), settings.preferredService == service,
-                      var current = shelf().first(where: { $0.libraryKey == album.libraryKey }), current.image == nil else { continue }
-                current.image = found.image
-                current.imageLarge = found.imageLarge
-                current.artworkSource = "other"
-                current.appleMusicID = current.appleMusicID ?? found.appleMusicID
-                current.appleMusicURL = current.appleMusicURL ?? found.appleMusicURL
-                save(current)
+                _ = await addArtwork(to: album)
             }
         }
+    }
+
+    /// Finds a cover for an album on the shelf and saves it. Nil if there's nothing to add.
+    func addArtwork(to album: AlbumResult) async -> AlbumResult? {
+        guard album.image == nil, album.catalogueSource == "other" else { return nil }
+        let service = settings.preferredService
+        guard let found = await artwork(for: album), settings.preferredService == service,
+              var current = shelf().first(where: { $0.libraryKey == album.libraryKey }), current.image == nil else { return nil }
+        current.image = found.image
+        current.imageLarge = found.imageLarge
+        current.artworkSource = "other"
+        current.appleMusicID = current.appleMusicID ?? found.appleMusicID
+        current.appleMusicURL = current.appleMusicURL ?? found.appleMusicURL
+        return save(current)
     }
 
     private func artwork(for album: AlbumResult) async -> AlbumResult? {
@@ -169,7 +175,8 @@ final class AppModel {
         async let mbTask = Catalog.musicBrainzReleases(barcode: code)
         async let amTask = appleMusicAlbum(upc: code)
         async let spTask = spotify.albumByUPC(code)
-        let (releases, appleMusic, spotifyHit) = await (mbTask, amTask, spTask)
+        let (answer, appleMusic, spotifyHit) = await (mbTask, amTask, spTask)
+        let releases = answer ?? []
 
         // Exact UPC hit in a streaming catalogue.
         if var album = spotifyHit ?? appleMusic {
@@ -200,6 +207,12 @@ final class AppModel {
         if let rel = releases.first {
             busyMessage = "\(rel.artist) — \(rel.title)"
             await presentRelease(rel, barcode: code)
+            return
+        }
+        if answer == nil {
+            lastBarcode = nil
+            status = "MusicBrainz is busy"
+            show("MusicBrainz is busy. Scan again in a moment.")
             return
         }
         status = "No match for \(code) — try Cover mode"
@@ -286,7 +299,6 @@ final class AppModel {
             Task { await spotify.saveAlbumToLibrary(uri: uri) }
         }
         syncInBackground()
-        if saved.image == nil { refillArtwork() }
     }
 
     func shelf() -> [AlbumResult] {

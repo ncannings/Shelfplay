@@ -8,7 +8,7 @@ import java.time.Instant
 @Serializable
 enum class ScanSource { barcode, cover, search }
 
-/** Streaming services the app can hand an album to. */
+/** Each person uses one service. ShelfPlay shows that service's links and content only. */
 enum class MusicService(val displayName: String) {
     AppleMusic("Apple Music"), Spotify("Spotify"), YouTubeMusic("YouTube Music")
 }
@@ -99,6 +99,36 @@ data class AlbumResult(
         if (barcode != null && barcode == r.barcode) return true
         if (appleMusicID != null && appleMusicID == r.appleMusicID) return true
         return TextNormalizer.albumKey(artist, name) == TextNormalizer.albumKey(r.artist, r.name)
+    }
+
+    /** A copy without any other service's links, IDs, names or artwork. Null keeps facts about the release only. */
+    fun keeping(service: MusicService?): AlbumResult {
+        fun from(url: String?, vararg hosts: String): Boolean {
+            val host = url?.let { runCatching { java.net.URI(it).host?.lowercase() }.getOrNull() } ?: return false
+            return hosts.any { host == it || host.endsWith(".$it") }
+        }
+        var a = this
+        fun dropArt() { a = a.copy(image = null, imageLarge = null, artworkSource = null) }
+        if (service != MusicService.Spotify) {
+            if (catalogueSource == "spotify" || ambiguousSpotifyMetadata) {
+                a = a.copy(name = mbTitle ?: name, totalTracks = null)
+                dropArt()
+            }
+            if (artworkSource == "spotify" || listOf(image, imageLarge).any { from(it, "scdn.co", "spotifycdn.com") }) dropArt()
+            a = a.copy(
+                catalogueSource = "other", spotifyURI = null, trackURIs = null, playlistID = null, playlistURI = null, playlistURL = null,
+                matchedTracks = a.matchedTracks?.takeIf { t -> t.none { it.spotifyURI != null } },
+            )
+        }
+        if (service != MusicService.AppleMusic) {
+            if (appleMusicID != null && catalogueSource != "spotify") a = a.copy(totalTracks = null)
+            if (listOf(image, imageLarge).any { from(it, "mzstatic.com") }) dropArt()
+            a = a.copy(
+                appleMusicID = null, appleMusicURL = null,
+                matchedTracks = a.matchedTracks?.takeIf { t -> t.none { it.appleMusicID != null } },
+            )
+        }
+        return a
     }
 
     /** Fill gaps in this result from another describing the same album. */

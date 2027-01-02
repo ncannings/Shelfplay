@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import stream.shelfplay.app.data.AlbumResult
 import stream.shelfplay.app.data.Catalog
+import stream.shelfplay.app.data.MusicService
 import stream.shelfplay.app.data.ScanSource
 import stream.shelfplay.app.data.TextNormalizer
 import kotlin.math.abs
@@ -24,7 +25,8 @@ class CoverMatchException(message: String) : Exception(message)
  * Cover recognition, following the iPhone app's pipeline:
  * 1. ML Kit reads the text on the sleeve (on-device).
  * 2. The most prominent lines become artist/title hypotheses.
- * 3. Hypotheses are searched in the Apple Music catalogue (albums, and albums via matching songs).
+ * 3. Hypotheses are searched in the catalogue for the user's service: Apple Music (albums, and albums via
+ *    matching songs) if they chose it, otherwise MusicBrainz.
  * 4. Candidates are ranked by how well they agree with the text printed on the sleeve.
  * 5. Opt-in: if that isn't confident, Gemini reads the photo and its reading joins the hypotheses.
  */
@@ -32,6 +34,7 @@ class CoverMatcher(
     private val cloudEnabled: Boolean,
     private val geminiKey: String,
     private val adminCode: String,
+    private val service: MusicService,
 ) {
     private fun log(s: String) = Log.d("ShelfPlayCover", s)
 
@@ -107,9 +110,15 @@ class CoverMatcher(
         guesses.firstOrNull()?.title?.takeIf { it.isNotBlank() && it !in albumTerms }?.let { albumTerms += it }
         if (onDevice) albumTerms += lines.take(3).joinToString(" ") { it.text }
         val primary = guesses.firstOrNull { TextNormalizer.normalize(it.artist) != TextNormalizer.normalize(it.title) } ?: guesses.firstOrNull()
-        val jobs = albumTerms.distinct().map { t -> async { Catalog.appleMusicAlbums(t, 5) } } +
-            listOfNotNull(primary?.let { p -> async { Catalog.appleMusicAlbumsViaSongs(term(p)) } })
-        val found = jobs.awaitAll().flatten()
+        val found = if (service == MusicService.AppleMusic) {
+            (albumTerms.distinct().map { t -> async { Catalog.appleMusicAlbums(t, 5) } } +
+                listOfNotNull(primary?.let { p -> async { Catalog.appleMusicAlbumsViaSongs(term(p)) } })).awaitAll().flatten()
+        } else {
+            // One request a second: the best few readings, then whatever words are on the sleeve.
+            albumTerms.distinct().take(3).flatMap { Catalog.musicBrainzAlbums(it, 5) }.ifEmpty {
+                Catalog.musicBrainzAlbumsAnyOf(lines.take(6).flatMap { TextNormalizer.tokens(it.text) }.distinct())
+            }
+        }
         log("Catalogue candidates: ${found.size} from $albumTerms")
         merge(found)
     }

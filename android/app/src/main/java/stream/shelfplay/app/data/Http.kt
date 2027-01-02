@@ -50,6 +50,10 @@ object Http {
 
     /** GET returning the body on HTTP 200, else null. Never throws. */
     suspend fun get(url: String, timeoutMs: Int = 8000, headers: Map<String, String> = emptyMap()): String? =
+        fetch(url, timeoutMs, headers).second
+
+    /** GET returning (status, body); the body only on HTTP 200, status 0 on network failure. */
+    suspend fun fetch(url: String, timeoutMs: Int = 8000, headers: Map<String, String> = emptyMap()): Pair<Int, String?> =
         withContext(Dispatchers.IO) {
             try {
                 val c = URL(url).openConnection() as HttpURLConnection
@@ -58,11 +62,11 @@ object Http {
                 c.setRequestProperty("Accept", "application/json")
                 headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
                 val code = c.responseCode
-                if (code != 200) { Log.w("ShelfPlay", "HTTP $code from ${c.url.host}${c.url.path}"); c.disconnect(); return@withContext null }
-                c.inputStream.bufferedReader().use { it.readText() }.also { c.disconnect() }
+                if (code != 200) { Log.w("ShelfPlay", "HTTP $code from ${c.url.host}${c.url.path}"); c.disconnect(); return@withContext code to null }
+                code to c.inputStream.bufferedReader().use { it.readText() }.also { c.disconnect() }
             } catch (e: Exception) {
                 Log.w("ShelfPlay", "Request failed ${runCatching { URL(url).host }.getOrNull()}: ${e.message}")
-                null
+                0 to null
             }
         }
 

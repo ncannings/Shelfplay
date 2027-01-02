@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -51,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import stream.shelfplay.app.AppViewModel
@@ -75,9 +73,15 @@ fun AlbumScreen(
     var working by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val usesAppleMusic = vm.settings.preferredService == MusicService.AppleMusic
 
+    LaunchedEffect(initial.libraryKey) { vm.addArtwork(album)?.let { album = it } }
     LaunchedEffect(album.libraryKey) {
-        if (album.matchedTracks == null) album.appleMusicID?.let { tracks = Catalog.appleMusicTracks(it) }
+        if (album.matchedTracks != null) return@LaunchedEffect
+        if (usesAppleMusic) album.appleMusicID?.let { tracks = Catalog.appleMusicTracks(it) }
+        if (tracks.isEmpty()) album.mbid?.let { id ->
+            tracks = Catalog.musicBrainzTracks(id).mapIndexed { i, t -> TrackRow(t.position ?: (i + 1), t.title, null) }
+        }
     }
 
     Scaffold(
@@ -109,7 +113,8 @@ fun AlbumScreen(
 
             if (alternatives.isNotEmpty()) Alternatives(alternatives) { vm.pickAlternative(album, it, alternatives) }
 
-            if (album.mbid != null) {
+            // Other services have no tracklist of their own to compare with: the disc's is already shown.
+            if (album.mbid != null && usesAppleMusic) {
                 EditionCard(album, working) {
                     scope.launch {
                         working = "Fetching your disc’s tracklist…"
@@ -145,21 +150,13 @@ private fun PlayControls(vm: AppViewModel, album: AlbumResult) {
     val preferred = vm.settings.preferredService
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(
-            onClick = { vm.open(album, preferred) },
+            onClick = { vm.open(album) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.amber, contentColor = androidx.compose.ui.graphics.Color.Black),
         ) {
             val exact = Open.isExact(album, preferred)
             Icon(if (exact) Icons.Filled.PlayArrow else Icons.Filled.Search, null); Spacer(Modifier.width(8.dp))
             Text("${if (exact) "Open" else "Find"} in ${preferred.displayName}", fontWeight = FontWeight.SemiBold)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MusicService.entries.filter { it != preferred }.forEach { service ->
-                OutlinedButton(onClick = { vm.open(album, service) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                    Text(service.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
         }
     }
 }

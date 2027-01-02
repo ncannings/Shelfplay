@@ -22,6 +22,7 @@ import stream.shelfplay.app.ui.EditionsScreen
 import stream.shelfplay.app.ui.LibraryScreen
 import stream.shelfplay.app.ui.ScannerScreen
 import stream.shelfplay.app.ui.SearchScreen
+import stream.shelfplay.app.ui.ServicePicker
 import stream.shelfplay.app.ui.SettingsScreen
 import stream.shelfplay.app.ui.ShelfPlayTheme
 
@@ -44,6 +45,7 @@ private fun App(vm: AppViewModel) {
         vm.onSuccess = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
         onDispose { vm.onSuccess = null }
     }
+    if (!vm.settings.serviceChosen) { ServicePicker(vm); return }
     val albums by vm.shelf.albums.collectAsState()
 
     Box(Modifier.fillMaxSize()) {

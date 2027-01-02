@@ -1972,8 +1972,9 @@ async function handleBarcode(upc) {
   }
 
   showProcessing(`Looking up ${upc}...`);
+  let mbBusy = false;
   const [mbResult, discogsResult, spotifyUpc] = await Promise.all([
-    lookupMusicBrainz(upc),
+    lookupMusicBrainz(upc).then(r => { mbBusy = !r && _mbBusy; return r; }),
     lookupDiscogs(upc),
     searchSpotifyByUPC(upc),
   ]);
@@ -2041,8 +2042,14 @@ async function handleBarcode(upc) {
   }
 
   hideProcessing();
-  setStatus('error', `No match for ${upc} — try Cover mode`);
-  showToast(`${upc} not found in any database`);
+  if (mbBusy) {
+    lastScannedBarcode = null;
+    setStatus('error', 'MusicBrainz is busy');
+    showToast('MusicBrainz is busy. Scan again in a moment');
+  } else {
+    setStatus('error', `No match for ${upc} — try Cover mode`);
+    showToast(`${upc} not found in any database`);
+  }
   scannerPaused = false;
   startScanning();
 }
@@ -2451,10 +2458,11 @@ function plainWords(s) {
     .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
-// MusicBrainz allows about one request a second and answers 503 when busy.
-let _mbNext = 0;
+// MusicBrainz allows about one request a second, and when busy asks clients to try again a second later.
+let _mbNext = 0, _mbBusy = false;
 async function musicBrainzJson(path) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+  _mbBusy = false;
+  for (let attempt = 0; attempt < 8; attempt++) {
     const at = Math.max(Date.now(), _mbNext);
     _mbNext = at + 1100;
     await new Promise(r => setTimeout(r, at - Date.now()));
@@ -2462,8 +2470,9 @@ async function musicBrainzJson(path) {
       const r = await fetch('https://musicbrainz.org/ws/2/' + path, { signal: AbortSignal.timeout(8000) });
       if (r.ok) return await r.json();
       if (r.status !== 503) return null;
-    } catch(e) { console.warn('MusicBrainz error:', e); }
+    } catch(e) { console.warn('MusicBrainz error:', e); if (attempt) break; }
   }
+  _mbBusy = true;
   return null;
 }
 
@@ -2748,7 +2757,6 @@ async function captureCover() {
 
     showProcessing(`Searching for ${parsed.artist}...`);
     const spotifyData = await findAlbum(parsed.artist, parsed.title);
-    if (spotifyData && !spotifyData.image) Object.assign(spotifyData, await findArtwork(spotifyData));
     hideProcessing();
     if (spotifyData) {
       showResult(spotifyData, 'cover');
@@ -3052,6 +3060,19 @@ async function showResult(data, source) {
   // Spotify library save (admin only, and only if the user turned it on)
   if (config.adminCode && config.spotifySaveLibrary && data.uri) {
     saveAlbumToSpotify(data.uri).catch(e => console.warn('Spotify save:', e));
+  }
+
+  // No cover yet: look for one and add it to this card
+  if (!data.image && data.catalogueSource !== 'spotify') {
+    const service = config.musicService;
+    const art = await findArtwork(data).catch(() => null);
+    if (!art || config.musicService !== service) return;
+    Object.assign(data, art);
+    saveLibrary(getLibrary().map(a => isSameAlbum(a, data) && !a.image ? { ...a, ...art } : a));
+    if (currentResult === data) {
+      document.querySelector('#resultAlbum .album-art').innerHTML = `<img src="${escHtml(art.image)}" alt="cover">`;
+      document.getElementById('playBtnText').textContent = isAdmin ? 'Play Now' : serviceButtonText(data);
+    }
   }
 }
 

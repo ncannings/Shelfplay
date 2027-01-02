@@ -1,6 +1,7 @@
 package stream.shelfplay.app.data
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -29,18 +30,20 @@ object FamilySync {
 
     class SyncException(message: String) : Exception(message)
 
-    suspend fun save(code: String, library: List<AlbumResult>): Int {
-        val base = apiBase ?: throw SyncException("Family sync isn’t configured in this build.")
-        val body = buildJsonObject {
-            put("family_code", code)
-            putJsonArray("library_data") {
-                library.forEach { a ->
-                    val obj = json.encodeToJsonElement(AlbumResult.serializer(), a).jsonObject
-                    // Playlists belong to one member's own Spotify account.
-                    add(JsonObject(obj - setOf("playlistId", "playlistUri", "playlistUrl") + ("id" to kotlinx.serialization.json.JsonPrimitive(a.libraryKey))))
-                }
+    /** Members may use different music services, so only facts about the release are shared. */
+    fun saveBody(code: String, library: List<AlbumResult>): JsonObject = buildJsonObject {
+        put("family_code", code)
+        putJsonArray("library_data") {
+            library.forEach { album ->
+                val a = album.keeping(null).copy(matchedTracks = null, totalTracks = null)
+                add(JsonObject(json.encodeToJsonElement(AlbumResult.serializer(), a).jsonObject + ("id" to JsonPrimitive(a.libraryKey))))
             }
         }
+    }
+
+    suspend fun save(code: String, library: List<AlbumResult>): Int {
+        val base = apiBase ?: throw SyncException("Family sync isn’t configured in this build.")
+        val body = saveBody(code, library)
         val (status, text) = Http.postJson("$base/api/library/save", body.toString())
         if (status != 200) throw SyncException(text.ifBlank { "Sync failed" })
         return runCatching { json.parseToJsonElement(text).jsonObject["total"]?.jsonPrimitive?.int }.getOrNull() ?: library.size
@@ -50,6 +53,6 @@ object FamilySync {
         val base = apiBase ?: throw SyncException("Family sync isn’t configured in this build.")
         val text = Http.get(Http.url("$base/api/library/load", mapOf("family_code" to code)), 10000)
             ?: throw SyncException("Couldn’t load the family shelf")
-        return decodeAlbums(text)
+        return decodeAlbums(text).map { it.keeping(null) }
     }
 }

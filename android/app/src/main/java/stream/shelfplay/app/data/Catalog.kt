@@ -1,8 +1,12 @@
 package stream.shelfplay.app.data
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
+import kotlin.math.log10
 
 /**
  * Unauthenticated catalogue lookups: MusicBrainz, Cover Art Archive and the iTunes Search API
@@ -12,6 +16,23 @@ object Catalog {
     val storefront: String get() = (Locale.getDefault().country.ifEmpty { "US" }).lowercase()
 
     // MusicBrainz -------------------------------------------------------------------------------
+
+    private val turnstile = Mutex()
+    private var nextRequest = 0L
+
+    /** MusicBrainz allows about one request a second, and when busy asks clients to try again a second later. */
+    private suspend fun musicBrainz(path: String, query: Map<String, String>, timeoutMs: Int = 8000): String? {
+        repeat(8) {
+            turnstile.withLock {
+                delay(nextRequest - System.currentTimeMillis())
+                nextRequest = System.currentTimeMillis() + 1100
+            }
+            val (status, body) = Http.fetch(Http.url("https://musicbrainz.org/ws/2/$path", query + ("fmt" to "json")), timeoutMs)
+            if (body != null) return body
+            if (status != 503) return null
+        }
+        return null
+    }
 
     @Serializable private data class MBCredit(val name: String = "")
     @Serializable private data class MBLabel(val name: String? = null)
@@ -26,11 +47,11 @@ object Catalog {
     )
     @Serializable private data class MBSearch(val releases: List<MBRel>? = null)
 
-    /** Unique (by title+artist) releases for a barcode. */
-    suspend fun musicBrainzReleases(barcode: String): List<MBRelease> {
-        val body = Http.get(Http.url("https://musicbrainz.org/ws/2/release/", mapOf("query" to "barcode:$barcode", "fmt" to "json", "limit" to "10")))
-            ?: return emptyList()
-        val s = runCatching { json.decodeFromString<MBSearch>(body) }.getOrNull() ?: return emptyList()
+    /** Unique (by title+artist) releases for a barcode; null if MusicBrainz couldn't be reached. */
+    suspend fun musicBrainzReleases(barcode: String): List<MBRelease>? {
+        val body = musicBrainz("release/", mapOf("query" to "barcode:$barcode", "limit" to "10"))
+            ?: return null
+        val s = runCatching { json.decodeFromString<MBSearch>(body) }.getOrNull() ?: return null
         val seen = HashSet<String>()
         return (s.releases ?: emptyList()).mapNotNull { r ->
             val rel = MBRelease(
@@ -50,7 +71,7 @@ object Catalog {
     @Serializable private data class MBReleaseDetail(val media: List<MBTrackMedia>? = null, @SerialName("artist-credit") val artistCredit: List<MBCredit>? = null)
 
     suspend fun musicBrainzTracks(mbid: String): List<MatchedTrack> {
-        val body = Http.get(Http.url("https://musicbrainz.org/ws/2/release/$mbid", mapOf("inc" to "recordings artist-credits", "fmt" to "json")), 10000)
+        val body = musicBrainz("release/$mbid", mapOf("inc" to "recordings artist-credits"), 10000)
             ?: return emptyList()
         val r = runCatching { json.decodeFromString<MBReleaseDetail>(body) }.getOrNull() ?: return emptyList()
         return (r.media ?: emptyList()).flatMap { m ->
@@ -62,6 +83,57 @@ object Catalog {
                 )
             }
         }
+    }
+
+    @Serializable private data class RGCredit(val name: String = "", val joinphrase: String = "")
+    @Serializable private data class RGRelease(val id: String = "")
+    @Serializable private data class RG(
+        val id: String, val title: String = "", @SerialName("first-release-date") val date: String = "",
+        @SerialName("artist-credit") val credit: List<RGCredit> = emptyList(), val releases: List<RGRelease> = emptyList(),
+        @SerialName("secondary-types") val secondary: List<String> = emptyList(),
+    )
+    @Serializable private data class RGSearch(@SerialName("release-groups") val groups: List<RG> = emptyList())
+
+    // Album search for people who don't use Apple Music. Covers come from the Cover Art Archive.
+
+    /** Every word has to appear in the album title or the artist. */
+    suspend fun musicBrainzAlbums(term: String, limit: Int = 10): List<AlbumResult> {
+        val words = TextNormalizer.tokens(term).take(8)
+        return musicBrainzAlbums(words.joinToString(" AND ") { "(releasegroup:$it OR artist:$it)" }, words, limit)
+    }
+
+    /** At least one title word and one artist word are among [words] (for noisy cover text). */
+    suspend fun musicBrainzAlbumsAnyOf(words: List<String>, limit: Int = 10): List<AlbumResult> {
+        val some = words.take(12)
+        if (some.isEmpty()) return emptyList()
+        fun any(field: String) = some.joinToString(" OR ", "(", ")") { "$field:$it" }
+        return musicBrainzAlbums(any("releasegroup") + " AND " + any("artist"), some, limit)
+    }
+
+    private suspend fun musicBrainzAlbums(query: String, words: List<String>, limit: Int): List<AlbumResult> {
+        if (query.isEmpty()) return emptyList()
+        val body = musicBrainz("release-group", mapOf("query" to query, "limit" to "25")) ?: return emptyList()
+        return rankReleaseGroups(body, words, limit)
+    }
+
+    /**
+     * MusicBrainz ranks tributes and compilations first. The album people mean has the fewest extra
+     * words and has been released the most often.
+     */
+    internal fun rankReleaseGroups(body: String, words: List<String>, limit: Int): List<AlbumResult> {
+        val groups = runCatching { json.decodeFromString<RGSearch>(body) }.getOrNull()?.groups ?: return emptyList()
+        val wanted = words.toSet()
+        return groups.map { g ->
+            val artist = g.credit.joinToString("") { it.name + it.joinphrase }
+            val own = TextNormalizer.tokens("${g.title} $artist").toSet()
+            val fit = if (own.isEmpty()) 0.0 else own.intersect(wanted).size.toDouble() / own.size
+            val score = 2 * fit + log10(1.0 + g.releases.size) / 2 - if (g.secondary.isEmpty()) 0.0 else 0.5
+            score to AlbumResult(
+                name = g.title, artist = artist, year = g.date.take(4), catalogueSource = "other", artworkSource = "other",
+                image = "https://coverartarchive.org/release-group/${g.id}/front-250",
+                imageLarge = "https://coverartarchive.org/release-group/${g.id}/front-500",
+            )
+        }.sortedByDescending { it.first }.take(limit).map { it.second }
     }
 
     @Serializable private data class CAAImage(val front: Boolean = false, val thumbnails: Map<String, String>? = null)
