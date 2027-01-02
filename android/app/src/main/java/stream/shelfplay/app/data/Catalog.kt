@@ -110,6 +110,15 @@ object Catalog {
         return musicBrainzAlbums(any("releasegroup") + " AND " + any("artist"), some, limit)
     }
 
+    /** For text read from a cover: allows small spelling mistakes in both. */
+    suspend fun musicBrainzAlbumsLike(artist: String, title: String, limit: Int = 5): List<AlbumResult> {
+        val a = TextNormalizer.tokens(artist).take(5)
+        val t = TextNormalizer.tokens(title).take(6)
+        if (a.isEmpty() || t.isEmpty()) return emptyList()
+        fun all(field: String, words: List<String>) = words.map { "$field:$it${if (it.length >= 3) "~" else ""}" }
+        return musicBrainzAlbums((all("artist", a) + all("releasegroup", t)).joinToString(" AND "), a + t, limit)
+    }
+
     private suspend fun musicBrainzAlbums(query: String, words: List<String>, limit: Int): List<AlbumResult> {
         if (query.isEmpty()) return emptyList()
         val body = musicBrainz("release-group", mapOf("query" to query, "limit" to "25")) ?: return emptyList()
@@ -126,7 +135,9 @@ object Catalog {
         return groups.map { g ->
             val artist = g.credit.joinToString("") { it.name + it.joinphrase }
             val own = TextNormalizer.tokens("${g.title} $artist").toSet()
-            val fit = if (own.isEmpty()) 0.0 else own.intersect(wanted).size.toDouble() / own.size
+            val fit = if (own.isEmpty()) 0.0 else own.count { w ->
+                w in wanted || (w.length >= 4 && wanted.any { TextNormalizer.levenshtein(it, w) <= 1 })
+            }.toDouble() / own.size
             val score = 2 * fit + log10(1.0 + g.releases.size) / 2 - if (g.secondary.isEmpty()) 0.0 else 0.5
             score to AlbumResult(
                 name = g.title, artist = artist, year = g.date.take(4), catalogueSource = "other", artworkSource = "other",

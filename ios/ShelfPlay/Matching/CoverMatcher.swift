@@ -244,13 +244,16 @@ final class CoverMatcher {
     private static func containment(_ needle: [String], in haystack: Set<String>) -> Double {
         guard !needle.isEmpty else { return 0 }
         let hits = needle.filter { t in
-            haystack.contains(t) || (t.count >= 5 && haystack.contains { abs($0.count - t.count) <= 1 && TextNormalizer.levenshtein($0, t) <= 1 })
+            haystack.contains(t) || (t.count >= 4 && haystack.contains { abs($0.count - t.count) <= 1 && TextNormalizer.levenshtein($0, t) <= 1 })
         }
         return Double(hits.count) / Double(needle.count)
     }
 
     static func textScore(_ a: AlbumResult, guesses: [AlbumGuess], ocr: Set<String>) -> Double {
-        let titleTokens = coreTokens(a.name)
+        // "Miles Davis • Kind of Blue" is no better a match than "Kind of Blue" for repeating the artist.
+        let allTitleTokens = coreTokens(a.name), artistTokens = Set(coreTokens(a.artist))
+        let ownTitleTokens = allTitleTokens.filter { !artistTokens.contains($0) }
+        let titleTokens = ownTitleTokens.isEmpty ? allTitleTokens : ownTitleTokens
         let isVarious = TextNormalizer.normalize(a.artist).contains("various artists")
         let segments = artistSegments(a.artist)
 

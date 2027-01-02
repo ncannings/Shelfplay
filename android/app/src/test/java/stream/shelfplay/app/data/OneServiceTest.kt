@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import stream.shelfplay.app.cover.AlbumGuess
+import stream.shelfplay.app.cover.CoverMatcher
 
 class OneServiceTest {
     private val uri = "spotify:album:ABCDEFGHIJKLMNOPQRSTUV"
@@ -57,5 +59,14 @@ class OneServiceTest {
         assertEquals("https://coverartarchive.org/release-group/r/front-250", top.image)
         assertNull(top.appleMusicID)
         assertEquals(emptyList<AlbumResult>(), Catalog.rankReleaseGroups("not json", emptyList(), 10))
+    }
+
+    @Test fun aMisreadSleeveStillPicksTheMainAlbum() {
+        val matcher = CoverMatcher(false, "", "", MusicService.Spotify)
+        val guesses = listOf(AlbumGuess("Viles Davis", "Kind of Blu"), AlbumGuess("Kind of Blu", "Viles Davis"))
+        val ocr = TextNormalizer.tokens("VILES DAVIS Kind of Blu John Coltrane").toSet()
+        fun score(name: String) = matcher.textScore(AlbumResult(name = name, artist = "Miles Davis"), guesses, ocr)
+        assertTrue(score("Kind of Blue") >= score("Miles Davis • Kind Of Blue"))
+        assertTrue(score("Kind of Blue") > score("Sketches of Spain"))
     }
 }

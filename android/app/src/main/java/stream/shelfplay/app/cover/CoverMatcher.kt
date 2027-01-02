@@ -115,7 +115,9 @@ class CoverMatcher(
                 listOfNotNull(primary?.let { p -> async { Catalog.appleMusicAlbumsViaSongs(term(p)) } })).awaitAll().flatten()
         } else {
             // One request a second: the best few readings, then whatever words are on the sleeve.
-            albumTerms.distinct().take(3).flatMap { Catalog.musicBrainzAlbums(it, 5) }.ifEmpty {
+            guesses.take(2).filter { TextNormalizer.normalize(it.artist) != TextNormalizer.normalize(it.title) }
+                .flatMap { Catalog.musicBrainzAlbumsLike(it.artist, it.title) }
+                .ifEmpty { albumTerms.distinct().take(2).flatMap { Catalog.musicBrainzAlbums(it, 5) } }.ifEmpty {
                 Catalog.musicBrainzAlbumsAnyOf(lines.take(6).flatMap { TextNormalizer.tokens(it.text) }.distinct())
             }
         }
@@ -148,13 +150,14 @@ class CoverMatcher(
     private fun containment(needle: List<String>, haystack: Set<String>): Double {
         if (needle.isEmpty()) return 0.0
         val hits = needle.count { t ->
-            t in haystack || (t.length >= 5 && haystack.any { abs(it.length - t.length) <= 1 && TextNormalizer.levenshtein(it, t) <= 1 })
+            t in haystack || (t.length >= 4 && haystack.any { abs(it.length - t.length) <= 1 && TextNormalizer.levenshtein(it, t) <= 1 })
         }
         return hits.toDouble() / needle.size
     }
 
     fun textScore(a: AlbumResult, guesses: List<AlbumGuess>, ocr: Set<String>): Double {
-        val titleTokens = coreTokens(a.name)
+        // "Miles Davis • Kind of Blue" is no better a match than "Kind of Blue" for repeating the artist.
+        val titleTokens = coreTokens(a.name).let { all -> (all - coreTokens(a.artist).toSet()).ifEmpty { all } }
         val isVarious = TextNormalizer.isVariousArtists(a.artist)
         val segments = TextNormalizer.artistSegments(a.artist)
 
