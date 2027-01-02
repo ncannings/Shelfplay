@@ -248,6 +248,9 @@
         cloudLib.sort((a, b) => new Date(b.scannedAt || 0) - new Date(a.scannedAt || 0));
         if (cloudLib.length > 1000) cloudLib = cloudLib.slice(0, 1000);
 
+        // Playlists belong to one member's own Spotify account. Older apps still send them, so drop them here.
+        for (const a of cloudLib) { delete a.playlistId; delete a.playlistUri; delete a.playlistUrl; }
+
         await env.SHELFPLAY_KV.put(kvKey, JSON.stringify(cloudLib));
         return new Response(JSON.stringify({ ok: true, total: cloudLib.length, added }), {
           headers: { 'Content-Type': 'application/json', ...corsHeaders },

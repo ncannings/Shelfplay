@@ -1252,7 +1252,7 @@ async function spotifyLogin() {
     client_id: SPOTIFY_CLIENT_ID,
     response_type: 'code',
     redirect_uri: getRedirectUri(),
-    scope: 'user-read-playback-state user-modify-playback-state user-library-modify user-library-read playlist-modify-private playlist-modify-public',
+    scope: 'user-read-playback-state user-modify-playback-state user-library-modify playlist-modify-private',
     code_challenge_method: 'S256',
     code_challenge: challenge,
     show_dialog: 'true'
@@ -2045,32 +2045,9 @@ async function searchSpotifyTracks(tracks) {
   return results;
 }
 
-async function findExistingPlaylist(name) {
-  if (!await ensureSpotifyToken()) return null;
-  const headers = { 'Authorization': `Bearer ${config.spotifyToken}` };
-  try {
-    // Check first 50 playlists for a match
-    const r = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
-      headers, signal: AbortSignal.timeout(8000)
-    });
-    if (!r.ok) return null;
-    const d = await r.json();
-    const match = (d.items || []).find(p => p.name === name);
-    if (match) return { id: match.id, uri: match.uri, url: match.external_urls?.spotify || '' };
-  } catch(e) { console.warn('Playlist search failed:', e); }
-  return null;
-}
-
 async function createSpotifyPlaylist(name, trackUris) {
   if (!await ensureSpotifyToken()) throw new Error('Not connected to Spotify');
   const headers = { 'Authorization': `Bearer ${config.spotifyToken}`, 'Content-Type': 'application/json' };
-
-  // Check for existing playlist with same name
-  const existing = await findExistingPlaylist(name);
-  if (existing) {
-    console.log('Found existing playlist:', existing.id);
-    return existing;
-  }
 
   // Create private playlist via /v1/me/playlists
   const r = await fetch('https://api.spotify.com/v1/me/playlists', {
@@ -2477,17 +2454,6 @@ async function callBackendVision(base64) {
     headers['X-Admin-Code'] = config.adminCode;
   }
   const body = { image_base64: base64 };
-  // Send spotify user id for rate limiting
-  if (config.spotifyToken) {
-    try {
-      const me = await fetch('https://api.spotify.com/v1/me', {
-        headers: { 'Authorization': `Bearer ${config.spotifyToken}` },
-        signal: AbortSignal.timeout(5000)
-      });
-      const meData = await me.json();
-      if (meData.id) body.spotify_user_id = meData.id;
-    } catch(e) {}
-  }
 
   const r = await fetch('/api/vision', {
     method: 'POST',
@@ -3470,7 +3436,8 @@ async function syncLibraryToCloud() {
     await fetch('/api/library/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ family_code: code, library_data: lib }),
+      // Playlists belong to one member's own Spotify account: never shared.
+      body: JSON.stringify({ family_code: code, library_data: lib.map(({ playlistId, playlistUri, playlistUrl, ...a }) => a) }),
       signal: AbortSignal.timeout(10000)
     });
     console.log('Cloud library synced:', lib.length, 'albums');

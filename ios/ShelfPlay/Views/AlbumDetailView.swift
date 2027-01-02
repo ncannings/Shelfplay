@@ -139,7 +139,9 @@ struct AlbumDetailView: View {
             return "Play on \(model.settings.spotifyDeviceName)"
         }
         if preferred == .spotify, !(model.spotify.isConnected && !model.settings.spotifyDeviceID.isEmpty) {
-            return "Play in Spotify"
+            // Without a connection or a known link, this opens a Spotify search.
+            let exact = album.spotifyURI != nil || album.playlistURI != nil || model.spotify.isConnected
+            return exact ? "Play in Spotify" : "Find in Spotify"
         }
         return "Play"
     }

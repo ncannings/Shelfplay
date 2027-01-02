@@ -219,12 +219,6 @@ final class SpotifyAPI {
             struct Ext: Decodable { let spotify: String? }
             let id: String; let uri: String; let name: String; let external_urls: Ext?
         }
-        struct L: Decodable { let items: [P?] }
-        if let (data, status) = await send("me/playlists", query: ["limit": "50"]), status == 200,
-           let l = try? JSONDecoder().decode(L.self, from: data),
-           let existing = l.items.compactMap({ $0 }).first(where: { $0.name == name }) {
-            return (existing.id, existing.uri, existing.external_urls?.spotify ?? "")
-        }
         guard let (data, status) = await send("me/playlists", method: "POST",
                                                json: ["name": name, "description": "Built by ShelfPlay", "public": false]),
               (200..<300).contains(status), let p = try? JSONDecoder().decode(P.self, from: data) else {

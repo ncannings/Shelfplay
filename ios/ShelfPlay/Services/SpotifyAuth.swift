@@ -41,7 +41,7 @@ final class SpotifyAuth {
             case .stateLost: "Login state lost — try again."
             case .denied(let r): "Spotify login denied: \(r)"
             case .exchange(let m): "Spotify login failed: \(m)"
-            case .notInvited: "Direct Spotify playback and playlist building are currently limited to invited accounts. Opening albums in the Spotify app still works."
+            case .notInvited: "Direct Spotify playback and playlist building are currently limited to invited accounts. You can still look albums up in the Spotify app."
             }
         }
     }

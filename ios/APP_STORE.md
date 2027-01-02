@@ -44,7 +44,7 @@ SMART, PRIVATE COVER RECOGNITION
 
 PLAY IT YOUR WAY
 • With an Apple Music subscription, records play right inside ShelfPlay.
-• Open any album in the Spotify app.
+• Look up any album in the Spotify app.
 • Your disc, exactly: when a regional edition or compilation differs from the streaming album, ShelfPlay can play your disc's actual tracklist.
 
 YOUR SHELF
@@ -54,7 +54,7 @@ YOUR SHELF
 FREE, NO ACCOUNT
 No sign-up, no ads, no tracking.
 
-About Spotify: Open albums in the Spotify app today, without connecting your account to ShelfPlay. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. Wider access is subject to Spotify's approval.
+About Spotify: Look up albums in the Spotify app today, without connecting your account to ShelfPlay: ShelfPlay opens a Spotify search for the album. Direct playback to Spotify speakers and playlist building are currently limited to invited accounts. Wider access is subject to Spotify's approval.
 
 ## What's New (1.0.1)
 

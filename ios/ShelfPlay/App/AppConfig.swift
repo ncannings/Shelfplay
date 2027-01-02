@@ -7,8 +7,8 @@ enum AppConfig {
     static let spotifyCallbackScheme = "shelfplay"
     static let spotifyScopes = [
         "user-read-playback-state", "user-modify-playback-state",
-        "user-library-modify", "user-library-read",
-        "playlist-modify-private", "playlist-modify-public",
+        "user-library-modify",
+        "playlist-modify-private",
     ].joined(separator: " ")
 
     static let userAgent = "ShelfPlay-iOS/1.0 (https://github.com/ncannings/Shelfplay)"

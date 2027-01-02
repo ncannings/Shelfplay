@@ -42,6 +42,18 @@ const legacy = { id: uri, uri, name: "Old mixed title", artist: "Old", image: "h
 const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", image: art, imageLarge: art, barcode: "123", catalogueSource: "spotify", artworkSource: "spotify" };
 
 (async () => {
+  // Playlists belong to one member's own Spotify account: never stored for the family, whichever app sends them.
+  const mine = { playlistId: "p1", playlistUri: "spotify:playlist:ABCDEFGHIJKLMNOPQRSTUV", playlistUrl: "https://open.spotify.com/playlist/ABCDEFGHIJKLMNOPQRSTUV" };
+  const owner = device([{ ...fresh, id: uri, ...mine }]);
+  await owner.syncLibraryToCloud();
+  assert.equal(JSON.stringify([...kv.values()]).includes("playlist"), false);
+  assert.equal(owner.getLibrary()[0].playlistUri, mine.playlistUri, "the owner keeps their own playlist");
+  const oldRecord = { ...fresh, id: uri, ...mine };
+  kv.set("family:OLDAPP", JSON.stringify([oldRecord]));
+  await call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "OLDAPP", library_data: [{ ...oldRecord, uri: uri.replace("V", "W") }] }) });
+  assert.equal(JSON.parse(kv.get("family:OLDAPP")).length, 2);
+  assert.equal(kv.get("family:OLDAPP").includes("playlist"), false);
+  kv.clear();
   // Two family members hold the same legacy record: withheld, not falsely attributed.
   const alice = device([legacy]), bob = device([legacy]);
   await alice.syncLibraryToCloud();
