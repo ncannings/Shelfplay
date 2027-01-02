@@ -28,6 +28,8 @@ enum FamilySync {
         let entries: [[String: Any]] = library.compactMap { album in
             var a = album
             a.coverPrint = nil
+            // Playlists belong to one member's own Spotify account.
+            a.playlistID = nil; a.playlistURI = nil; a.playlistURL = nil
             guard let data = try? JSONEncoder().encode(a),
                   var obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
             obj["id"] = album.libraryKey

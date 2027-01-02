@@ -81,7 +81,7 @@ The Spotify Client ID is loaded from the server at startup (set via `wrangler se
 4. Note the **Client ID** and **Client Secret** — both are set as Worker secrets in Step 4
 
 **Required Spotify scopes** (configured automatically):
-`user-read-playback-state user-modify-playback-state user-library-modify user-library-read playlist-modify-private playlist-modify-public`
+`user-read-playback-state user-modify-playback-state user-library-modify playlist-modify-private`
 
 ### Step 3: Set up Cloudflare
 

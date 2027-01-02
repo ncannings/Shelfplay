@@ -42,6 +42,47 @@ const legacy = { id: uri, uri, name: "Old mixed title", artist: "Old", image: "h
 const fresh = { uri, name: "Synthetic Album", artist: "A, B", year: "2026", image: art, imageLarge: art, barcode: "123", catalogueSource: "spotify", artworkSource: "spotify" };
 
 (async () => {
+  // Playlists belong to one member's own Spotify account: never stored for the family, whichever app sends them.
+  const mine = { playlistId: "p1", playlistUri: "spotify:playlist:ABCDEFGHIJKLMNOPQRSTUV", playlistUrl: "https://open.spotify.com/playlist/ABCDEFGHIJKLMNOPQRSTUV" };
+  const owner = device([{ ...fresh, id: uri, ...mine }]);
+  await owner.syncLibraryToCloud();
+  assert.equal(JSON.stringify([...kv.values()]).includes("playlist"), false);
+  assert.equal(owner.getLibrary()[0].playlistUri, mine.playlistUri, "the owner keeps their own playlist");
+  const oldRecord = { ...fresh, id: uri, ...mine };
+  kv.set("family:OLDAPP", JSON.stringify([oldRecord]));
+  await call("/api/library/save", { method: "POST", body: JSON.stringify({ family_code: "OLDAPP", library_data: [{ ...oldRecord, uri: uri.replace("V", "W") }] }) });
+  assert.equal(JSON.parse(kv.get("family:OLDAPP")).length, 2);
+  assert.equal(kv.get("family:OLDAPP").includes("playlist"), false);
+
+  // Disconnecting forgets account data but keeps the albums, and clears the family copy.
+  const shelfEl = {}; const el = id => (shelfEl[id] ??= {});
+  const store = new Map([["lib", JSON.stringify([{ ...fresh, id: uri, ...mine }])]]);
+  kv.set("family:TESTCODE", JSON.stringify([{ ...fresh, id: uri, ...mine }]));
+  const config = { familyCode: "TESTCODE", spotifyToken: "t", spotifyRefreshToken: "r", spotifyTokenExpiry: 9, spotifyScopes: "s", spotifySaveLibrary: true, devices: [{ id: "d", name: "n" }], defaultDevice: "d" };
+  const page = vm.createContext({ console: { log() {}, warn() {} }, AbortSignal, fetch: call, config, LIBRARY_KEY: "lib", LIBRARY_MAX: 500, tokenRefreshTimer: 0, clearTimeout,
+    selectedDevice: "d", currentResult: { ...mine }, detailAlbum: null, document: { getElementById: el }, updateDefaultDeviceDropdown() {}, updateSpotifyUI() {}, showToast() {},
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } });
+  vm.runInContext(between("function spotifyDisconnect()", "function isSpotifyConnected()") + between("function getLibrary()", "// ─── ") +
+    between("async function syncLibraryToCloud()", "// Same album on two devices") + "\nspotifyDisconnect();", page);
+  await new Promise(r => setTimeout(r, 20));
+  const kept = JSON.parse(store.get("lib"));
+  assert.equal(kept.length, 1); assert.equal(kept[0].uri, uri);
+  assert.equal(store.get("lib").includes("playlist"), false);
+  assert.equal(kv.get("family:TESTCODE").includes("playlist"), false);
+  assert.deepEqual([config.spotifyToken, config.spotifyRefreshToken, config.spotifySaveLibrary, config.devices.length, config.defaultDevice, page.selectedDevice, page.currentResult.playlistUri], ["", "", false, 0, "", null, undefined]);
+
+  // A token refresh already in progress must not sign the user back in after they disconnect.
+  let answer; const auth = { spotifyToken: "old", spotifyRefreshToken: "r" };
+  const race = vm.createContext({ config: auth, Date, JSON, fetch: () => new Promise(r => { answer = r; }), localStorage: { setItem() {} }, updateSpotifyUI() {}, scheduleTokenRefresh() {} });
+  vm.runInContext(between("async function refreshSpotifyToken()", "async function ensureSpotifyToken()"), race);
+  const reply = { json: async () => ({ access_token: "new", refresh_token: "r2", expires_in: 3600 }) };
+  let pending = vm.runInContext("refreshSpotifyToken()", race);
+  auth.spotifyToken = auth.spotifyRefreshToken = ""; answer(reply);
+  assert.equal(await pending, false); assert.equal(auth.spotifyToken, ""); assert.equal(auth.spotifyRefreshToken, "");
+  auth.spotifyToken = "old"; auth.spotifyRefreshToken = "r";
+  pending = vm.runInContext("refreshSpotifyToken()", race); answer(reply);
+  assert.equal(await pending, true); assert.equal(auth.spotifyToken, "new");
+  kv.clear();
   // Two family members hold the same legacy record: withheld, not falsely attributed.
   const alice = device([legacy]), bob = device([legacy]);
   await alice.syncLibraryToCloud();
